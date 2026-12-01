@@ -12,15 +12,15 @@ Read-only codebase exploration. Understand architecture, find relevant files, tr
 
 ## Before exploring
 
-Prefer `capsa-docs` MCP read-only tools (`doc_read`, `doc_glob`, `doc_grep`; default `scope="category"`, `cwd` = current project workspace absolute path so `.env` lookup starts at the target workspace rather than the bridge process directory); if `capsa-docs` tools are unavailable or empty, fall back to local `.docs/` and project root. Read in order (skip missing paths; note skips in the report):
+Prefer `capsa-docs` MCP read-only tools (`doc_read`, `doc_glob`, `doc_grep`; `scope="public"` for global `SCOPE.md`, default `scope="category"` for project docs, `cwd` = current project workspace absolute path so `.env` lookup starts at the target workspace rather than the bridge process directory); if `capsa-docs` tools are unavailable or empty, fall back to local `.docs/` and project root. Read in order (skip missing paths; note skips in the report):
 
-1. `SCOPE.md` and `Project.md` (`doc_read` via `capsa-docs`, or local `.docs/SCOPE.md` / `.docs/Project.md`)
+1. Global `SCOPE.md` (`doc_read(path="SCOPE.md", scope="public")`), optional project `SCOPE.md` (project-specific preferences and rules; overrides global on conflict, skip if absent), and `Project.md` (via `capsa-docs`, or local `.docs/SCOPE.md` / `.docs/Project.md`)
 2. Active `Plan.md` (`doc_read(path="Plan.md")`, or local root `Plan.md`)
 3. Active `Tasks.md` (`doc_read(path="Tasks.md")`, or local root `Tasks.md`)
 
 ## Exploration
 
-1. Read SCOPE and Project for context
+1. Read global/project SCOPE and Project for context
 2. Read Plan/Tasks for task scope
 3. Search relevant codebase files based on the Goal
 4. Trace data flow, identify key modules and potential conflicts

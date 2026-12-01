@@ -3,9 +3,9 @@
 ## 工作流规则
 
 项目文档优先通过 `capsa-docs` MCP 服务读写，分两级作用域：
-- `scope="public"`（工作区公共只读区）：存放 `Plan.example.md`、`Tasks.example.md`、`Project.example.md` 通用模板；读取时须显式传 `scope="public"`。
+- `scope="public"`（工作区公共只读区）：存放全局规则与偏好 `SCOPE.md`，以及 `Plan.example.md`、`Tasks.example.md`、`Project.example.md` 通用模板；读取时须显式传 `scope="public"`。
 - `scope="category"`（当前项目读写区，默认作用域）：
-  - `SCOPE.md`：项目定位与边界
+  - `SCOPE.md`（可选）：当前项目特有偏好与规则（与公共区 `SCOPE.md` 叠加生效，冲突时以项目级为准；无则跳过）
   - `Project.md`：项目基本信息
   - `Plan.md`：当前活跃阶段计划（活跃阶段开始时按公共区 `Plan.example.md` 格式创建；阶段完成后按 Archive 流程归档至 `archive/MM-DD-vN/Plan.md`）
   - `Tasks.md`：当前活跃阶段任务（活跃阶段开始时按公共区 `Tasks.example.md` 格式创建；阶段完成后按 Archive 流程归档至 `archive/MM-DD-vN/Tasks.md`）
@@ -15,7 +15,7 @@
 - 写入（仅限 `scope="category"`）：`doc_create(path, content)`（防覆盖新建）、`doc_write(path, content)`（全量覆写已有文档）、`doc_edit(path, old_string, new_string, replace_all?)`（原子局部替换）、`doc_delete(path)`
 - 工作区定位：所有 `doc_*` 调用须显式传公共参数 `cwd` 为当前项目工作区绝对路径。代理桥以独立进程运行，自身工作目录与会话工作区相互独立；传入 `cwd` 方可自目标项目向上检索 `.env`，省略时回退至代理进程工作目录，导致工作区凭据漏读或错配。
 
-**进入任何阶段前，先读 SCOPE.md 与 Project.md 建立上下文；代码库变更后，须同步维护 Project.md。**
+**进入任何阶段前，先读公共区 SCOPE.md、当前项目 SCOPE.md（若有）与 Project.md 建立上下文；代码库变更后，须同步维护 Project.md。**
 
 > **本地降级约定**：若当前项目未配置 `CAPSA_DOCS_TOKEN`（`capsa-docs` 工具列表为空或服务未挂载），自动回退读写本地 `.docs/`（`SCOPE.md`、`Project.md`、`*.example.md` 及归档 `.docs/MM-DD-vN/`）与项目根目录（活跃期 `Plan.md` / `Tasks.md`）。
 
@@ -24,7 +24,7 @@
 ### Explore
 
 - **任务**：
-  1. 通过 `doc_read` 读取 `SCOPE.md` 与 `Project.md`（降级时读本地 `.docs/SCOPE.md` 与 `.docs/Project.md`）了解项目定位与基本信息
+  1. 通过 `doc_read` 读取公共区 `SCOPE.md`（`scope="public"`）、当前项目 `SCOPE.md`（若有）与 `Project.md`（降级时读本地 `.docs/SCOPE.md` 与 `.docs/Project.md`），建立全局规范、项目偏好与基本信息上下文
   2. 阅读用户提供的全部上下文（代码片段、报错、需求描述）
   3. 检索相关文件，理解现有架构与依赖关系
   4. 识别关键模块、数据流与潜在冲突点
@@ -158,23 +158,23 @@ subagent 以 `inherit_context: false` 隔离运行：不继承当前会话上下
 
 ### explore
 
-只读探索，返回结构化报告（Files Examined / Architecture Overview / Risks / Recommendations）。Spawn 时传入 `{one-line goal / target tasks}`，agent 自行通过 `capsa-docs`（未挂载时回退本地 `.docs/` 或根目录）读取 `Project.md`、`SCOPE.md`、`Plan.md`、`Tasks.md`（缺失跳过）。
+只读探索，返回结构化报告（Files Examined / Architecture Overview / Risks / Recommendations）。Spawn 时传入 `{one-line goal / target tasks}`，agent 自行通过 `capsa-docs`（未挂载时回退本地 `.docs/` 或根目录）读取公共区 `SCOPE.md`（`scope="public"`）与当前项目 `SCOPE.md`、`Project.md`、`Plan.md`、`Tasks.md`（缺失跳过）。
 
 Spawn prompt 模板：
 ```
 Goal: {one-line goal / target tasks}
-Read: Project.md, SCOPE.md, Plan.md, Tasks.md (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
+Read: public SCOPE.md (scope="public"), project SCOPE.md, Project.md, Plan.md, Tasks.md (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
 Rules: read-only, no edits; no subagents; return structured findings in explore format.
 ```
 
 ### executor
 
-执行完整交付链，返回最终报告（Status / Tasks / Test / Files Changed / Open Issues）。Spawn 时传入 `{one-line goal / target tasks}`，agent 自行通过 `capsa-docs`（未挂载时回退本地 `.docs/` 或根目录）读取并维护 `Project.md`、`SCOPE.md`、`Plan.md`、`Tasks.md`。
+执行完整交付链，返回最终报告（Status / Tasks / Test / Files Changed / Open Issues）。Spawn 时传入 `{one-line goal / target tasks}`，agent 自行通过 `capsa-docs`（未挂载时回退本地 `.docs/` 或根目录）读取公共区 `SCOPE.md`（`scope="public"`）与当前项目 `SCOPE.md`（缺失跳过），读取并维护 `Project.md`、`Plan.md`、`Tasks.md`。
 
 Spawn prompt 模板：
 ```
 Goal: {one-line goal / target tasks}
-Read: Project.md, SCOPE.md, Plan.md, Tasks.md (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
+Read: public SCOPE.md (scope="public"), project SCOPE.md, Project.md, Plan.md, Tasks.md (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
 Rules: no parent channel; no subagents; on blockers call advisor; return executor format report.
 ```
 
@@ -184,10 +184,10 @@ Rules: no parent channel; no subagents; on blockers call advisor; return executo
 
 - **Main**（用户输入含 "Main"）：`Explore → Plan → Formulate Tasks → Execute → Test → Document Maintenance → Archive → Git Commit`
 - **Init**（用户输入含 "Init"）：`Explore → 生成/更新 Project.md → Git Commit`
-  - **流程**：通过 `doc_read` 读取 `SCOPE.md` 与公共区 `Project.example.md`（`scope="public"`；降级时读本地 `.docs/SCOPE.md` 与 `.docs/Project.example.md`），Explore 代码库结构与约定（空项目跳过），按模板通过 `doc_create` / `doc_write` 填充 `Project.md`（降级时写入 `.docs/Project.md`），存在本地代码库变更时提交
+  - **流程**：通过 `doc_read` 读取公共区 `SCOPE.md` 与 `Project.example.md`（`scope="public"`）及当前项目 `SCOPE.md`（若有；降级时读本地 `.docs/SCOPE.md` 与 `.docs/Project.example.md`），Explore 代码库结构与约定（空项目跳过），按模板通过 `doc_create` / `doc_write` 填充 `Project.md`（降级时写入 `.docs/Project.md`），存在本地代码库变更时提交
   - **适用**：`git init` 后建立基线；项目演进后文档脱节时刷新
 - **Main-hybrid**（用户输入含 "Main-hybrid"）：`Explore → Plan → Formulate Tasks` ‖ `Explore-lite → Execute → Test → Document Maintenance → Archive → Git Commit`
-  - **规划段**：以 `engineering-discipline` 为会话临时上下文，深读 SCOPE / Project 与代码库，产出 Plan.md 与可机械验证的 Tasks.md
+  - **规划段**：以 `engineering-discipline` 为会话临时上下文，深读公共与项目级 SCOPE / Project 与代码库，产出 Plan.md 与可机械验证的 Tasks.md
   - **交接**：Tasks.md 产出后立即结束当前回复，等待接手模型，不继续交付阶段；交接后的评审反馈与计划修订仅在规划段内处理，收到用户明确的执行指令才进入交付段。在交接处接收外部审阅报告时，须批判性吸收（严禁盲目拿来主义），对照代码库与工程纪律逐条核实正误与合理性，排查并剔除过度设计与过度安全防御，仅将确属合理有效的建议吸纳入 Plan.md 与 Tasks.md，并在回复中简要陈述采纳与驳回理由；修订后继续保持交接等待，直至收到明确执行指令
   - **交付段**：接手模型依据 `capsa-docs` 文档（降级时为本地落盘文档）建立上下文、不依赖上一会话；Explore-lite 聚焦 Plan / Task 关联的源文件与调用链，随后执行至归档提交
   - **Frontend 扩展**（输入含 "Main-hybrid" 且含 "Frontend" 时触发，如 "Main-hybrid(Frontend)"）：
