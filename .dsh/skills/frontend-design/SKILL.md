@@ -26,7 +26,7 @@ description: >-
 
 ### 辅助工具与生态协同
 用户会默认提供辅助 Skill 与 MCP 工具配合构建：
-- **技能协作**：Fluent 加载 `fluent-design`；Material 3 加载 `material-3`，组件结构、token 与平台规则以其为准。全局前端交付均须遵循 `production-frontend` 的去噪声与成品级表面要求。
+- **技能协作**：Apple HIG 加载 `apple-design`；Fluent 加载 `fluent-design`；Material 3 加载 `material-3`，组件结构、token 与平台规则以其为准。全局前端交付均须遵循 `production-frontend` 的去噪声与成品级表面要求。
 - **MCP 工具协作**：利用环境提供的 MCP 服务（如 `fluentui-mcp` 查询 Fluent UI v9 组件 API 与范式，或相关组件库文档 MCP）动态获取精确属性与可运行范例，确保实现与官方最新规范对齐。
 
 ---
