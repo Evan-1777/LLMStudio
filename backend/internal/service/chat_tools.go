@@ -642,6 +642,18 @@ func (s *ChatService) ExecuteTools(
 	in ExecuteToolsInput,
 	emit func(domain.StreamEvent) error,
 ) error {
+	return s.ExecuteToolsWithReady(ctx, in, nil, emit)
+}
+
+// ExecuteToolsWithReady validates request state and discovers active bindings first, invokes
+// onReady right before entering tool #0 so SSE headers and keepalive start before slow tools,
+// and streams each toolResult block via emit.
+func (s *ChatService) ExecuteToolsWithReady(
+	ctx context.Context,
+	in ExecuteToolsInput,
+	onReady func(),
+	emit func(domain.StreamEvent) error,
+) error {
 	conv, err := s.convs.Get(ctx, in.ConversationID)
 	if err != nil {
 		return err
@@ -655,6 +667,9 @@ func (s *ChatService) ExecuteTools(
 	bindings, serverErrs, err := s.discoverActiveBindingsLenient(ctx)
 	if err != nil {
 		return err
+	}
+	if onReady != nil {
+		onReady()
 	}
 
 	for idx, call := range in.Calls {

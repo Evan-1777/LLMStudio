@@ -2809,6 +2809,104 @@ describe('Workbench flows and attachments', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('spreads multi-side-ref endpoints on same side and distinguishes added vs deduped nodes on hover', async () => {
+    const mutate = vi.fn(async () => ({ conversation: conv, messages: msgs }));
+    const conv: Conversation = {
+      id: 'c-sideref-graph',
+      assistantId: 'default',
+      title: '多连线高亮测试',
+      providerId: 'openai',
+      modelId: 'gpt-4.1',
+      params: {},
+      activeLeafId: 'm2',
+      graphState: { enabled: true },
+      syncEnabled: false,
+      syncState: 'local_only',
+      syncVersion: 0,
+      createdAt: '2026-11-24T00:00:00Z',
+      updatedAt: '2026-11-24T00:00:00Z',
+    };
+    const msgs: Message[] = [
+      { id: 'u1', conversationId: conv.id, parentId: '', role: 'user', blocks: [{ type: 'text', text: '主干起点' }], createdAt: '2026-11-24T00:00:00Z' },
+      { id: 'uB', conversationId: conv.id, parentId: 'u1', role: 'user', blocks: [{ type: 'text', text: 'B提问' }], createdAt: '2026-11-24T00:00:01Z' },
+      { id: 'aB', conversationId: conv.id, parentId: 'uB', role: 'assistant', blocks: [{ type: 'text', text: 'B共享回答' }], createdAt: '2026-11-24T00:00:02Z' },
+      { id: 'uC', conversationId: conv.id, parentId: 'aB', role: 'user', blocks: [{ type: 'text', text: 'C延伸提问' }], createdAt: '2026-11-24T00:00:03Z' },
+      { id: 'aC', conversationId: conv.id, parentId: 'uC', role: 'assistant', blocks: [{ type: 'text', text: 'C增量回答' }], createdAt: '2026-11-24T00:00:04Z' },
+      { id: 'aIndep', conversationId: conv.id, parentId: '', role: 'assistant', blocks: [{ type: 'text', text: '独立参考' }], createdAt: '2026-11-24T00:00:05Z' },
+      {
+        id: 'm1',
+        conversationId: conv.id,
+        parentId: 'u1',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'M1' }],
+        graphMeta: { sideRefs: [{ sourceMessageId: 'aB', side: 'left' }] },
+        createdAt: '2026-11-24T00:00:06Z',
+      },
+      {
+        id: 'm2',
+        conversationId: conv.id,
+        parentId: 'm1',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'M2' }],
+        graphMeta: {
+          sideRefs: [
+            { sourceMessageId: 'aC', side: 'left' },
+            { sourceMessageId: 'aB', side: 'left', scope: 'node' },
+            { sourceMessageId: 'aIndep', side: 'left', scope: 'node' },
+          ],
+        },
+        createdAt: '2026-11-24T00:00:07Z',
+      },
+    ];
+    const activeMsgs = [msgs[0], msgs[6], msgs[7]];
+
+    render(
+      <AppProvider fetchImpl={makeWorkbenchFetch().fetchMock}>
+        <ConversationGraphView
+          conversation={conv}
+          messages={msgs}
+          activeMessages={activeMsgs}
+          busy={false}
+          mutate={mutate}
+          onJump={vi.fn()}
+          onActivate={vi.fn()}
+          onUpdateMessage={vi.fn(async () => true)}
+        />
+      </AppProvider>,
+    );
+
+    // Three left-side edges into m2 must terminate at distinct Y coordinates.
+    const leftEdgeYs = ['m2:aC', 'm2:aB', 'm2:aIndep'].map((key) => {
+      const d = document.querySelector(`[data-sideref-edge="${key}"] path`)?.getAttribute('d') ?? '';
+      const nums = d.trim().split(/[\s,]+/);
+      return Number(nums[nums.length - 1]);
+    });
+    expect(new Set(leftEdgeYs).size).toBe(3);
+
+    // Hover m2:aC edge hit area -> aC is newly added, aB is deduped, uB/uC user nodes stay unmarked.
+    const hitC = document.querySelector('[data-sideref-edge="m2:aC"] .cg-edge-hit')!;
+    fireEvent.mouseEnter(hitC);
+
+    expect(document.querySelector('[data-sideref-edge="m2:aC"]')).toHaveClass('cg-edge--sideref-active');
+    const aCNode = document.querySelector('[data-graph-node="aC"]')!;
+    const aBNode = document.querySelector('[data-graph-node="aB"]')!;
+    const uBNode = document.querySelector('[data-graph-node="uB"]')!;
+    expect(aCNode).toHaveClass('cg-node--sideref-added');
+    expect(within(aCNode as HTMLElement).getByText('新增注入')).toBeInTheDocument();
+    expect(aBNode).toHaveClass('cg-node--sideref-deduped');
+    expect(within(aBNode as HTMLElement).getByText('上文已去重')).toBeInTheDocument();
+    expect(uBNode).not.toHaveClass('cg-node--sideref-added');
+    expect(uBNode).not.toHaveClass('cg-node--sideref-deduped');
+
+    // Moving hover directly onto the matching detach button keeps edge active.
+    const detachBtn = document.querySelector('.cg-edge-detach[data-sideref-key="m2:aC"]')!;
+    expect(detachBtn).toHaveClass('cg-edge-detach--active');
+    fireEvent.mouseLeave(hitC, { relatedTarget: detachBtn });
+    expect(document.querySelector('[data-sideref-edge="m2:aC"]')).toHaveClass('cg-edge--sideref-active');
+    fireEvent.mouseLeave(detachBtn, { relatedTarget: document.body });
+    expect(document.querySelector('[data-sideref-edge="m2:aC"]')).not.toHaveClass('cg-edge--sideref-active');
+  });
+
   it('renders MessageSideRefBadge with merged assistant preview, graph jump, and disconnect actions', async () => {
     const user = userEvent.setup();
     const onOpenGraphNode = vi.fn();
@@ -2892,6 +2990,110 @@ describe('Workbench flows and attachments', () => {
     expect(await screen.findByText('独立用户节点')).toBeInTheDocument();
     expect(screen.getByText('单节点')).toBeInTheDocument();
     expect(screen.getByText('用户消息')).toBeInTheDocument();
+  });
+
+  it('shows added vs deduped counts and covered state across active path while keeping jump & detach', async () => {
+    const user = userEvent.setup();
+    const onOpenGraphNode = vi.fn();
+    const onRemoveSideRef = vi.fn().mockResolvedValue(undefined);
+    const uB: Message = {
+      id: 'u-b',
+      conversationId: 'c1',
+      parentId: 'u1',
+      role: 'user',
+      blocks: [{ type: 'text', text: '分支 B 问题' }],
+      createdAt: '2026-11-24T00:00:00Z',
+    };
+    const aB: Message = {
+      id: 'a-b',
+      conversationId: 'c1',
+      parentId: 'u-b',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: '分支 B 共享结论' }],
+      createdAt: '2026-11-24T00:00:01Z',
+    };
+    const uC: Message = {
+      id: 'u-c',
+      conversationId: 'c1',
+      parentId: 'a-b',
+      role: 'user',
+      blocks: [{ type: 'text', text: '分支 C 追问' }],
+      createdAt: '2026-11-24T00:00:02Z',
+    };
+    const aC: Message = {
+      id: 'a-c',
+      conversationId: 'c1',
+      parentId: 'u-c',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: '分支 C 增量结论' }],
+      createdAt: '2026-11-24T00:00:03Z',
+    };
+    const m1: Message = {
+      id: 'm1',
+      conversationId: 'c1',
+      parentId: 'u1',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: 'M1' }],
+      graphMeta: { sideRefs: [{ sourceMessageId: 'a-b', side: 'left' }] },
+      createdAt: '2026-11-24T00:00:04Z',
+    };
+    const m2Partial: Message = {
+      id: 'm2',
+      conversationId: 'c1',
+      parentId: 'm1',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'M2' }],
+      graphMeta: { sideRefs: [{ sourceMessageId: 'a-c', side: 'left' }] },
+      createdAt: '2026-11-24T00:00:05Z',
+    };
+    const m3Covered: Message = {
+      id: 'm3',
+      conversationId: 'c1',
+      parentId: 'm2',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'M3' }],
+      graphMeta: { sideRefs: [{ sourceMessageId: 'a-b', side: 'right' }] },
+      createdAt: '2026-11-24T00:00:06Z',
+    };
+    const all = [uB, aB, uC, aC, m1, m2Partial, m3Covered];
+    const active = [m1, m2Partial, m3Covered];
+
+    const { rerender } = render(
+      <MessageSideRefBadge
+        message={m2Partial}
+        allMessages={all}
+        activePathMessages={active}
+        onOpenGraphNode={onOpenGraphNode}
+        onRemoveSideRef={onRemoveSideRef}
+      />,
+    );
+
+    const partialBtn = screen.getByRole('button', { name: /参考分支.*新增 1 条.*去重 1 条/ });
+    expect(partialBtn).toHaveTextContent('新增 1 · 去重 1');
+    await user.click(partialBtn);
+    expect((await screen.findAllByText('本次新增 1 条')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('上文已去重 1 条').length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole('button', { name: '断开接入' }));
+    expect(onRemoveSideRef).toHaveBeenCalledWith('m2', 'a-c');
+    await user.click(screen.getByRole('button', { name: '在缩略图中查看' }));
+    expect(onOpenGraphNode).toHaveBeenCalledWith('a-c');
+
+    rerender(
+      <MessageSideRefBadge
+        message={m3Covered}
+        allMessages={all}
+        activePathMessages={active}
+        onOpenGraphNode={onOpenGraphNode}
+        onRemoveSideRef={onRemoveSideRef}
+      />,
+    );
+    const coveredBtn = screen.getByRole('button', { name: /参考分支.*已全部去重/ });
+    expect(coveredBtn).toHaveClass('wb-sideref-badge--covered');
+    expect(coveredBtn).toHaveTextContent('已全部去重');
+    await user.click(coveredBtn);
+    expect((await screen.findAllByText('本次新增 0 条')).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('上文已去重 1 条').length).toBeGreaterThanOrEqual(2);
   });
 
   it('drops ungrouped topic onto collapsed group header with first group item as beforeId', async () => {

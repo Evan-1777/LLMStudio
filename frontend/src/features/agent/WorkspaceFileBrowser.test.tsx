@@ -207,6 +207,7 @@ describe('WorkspaceFileBrowser', () => {
       availableTools: ['read', 'skill'],
       injectAgentMd: true,
       markdownVisualRender: false,
+      commandTimeoutSeconds: 120,
       skills: [],
     };
     appState.gateway.readWorkspaceFile.mockResolvedValue(mdDoc);
@@ -384,6 +385,7 @@ describe('WorkspaceFileBrowser', () => {
       availableTools: ['read'],
       injectAgentMd: true,
       markdownVisualRender: false,
+      commandTimeoutSeconds: 120,
       skills: [],
     });
 

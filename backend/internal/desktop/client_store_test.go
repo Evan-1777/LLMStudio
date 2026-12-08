@@ -122,6 +122,19 @@ func TestDesktopCachedPreferencesNormalizeNewTopicDefaults(t *testing.T) {
 	if prefs.DefaultTopicMode != "chat" || prefs.LastProviderID != "" || prefs.LastModelID != "" {
 		t.Fatalf("new fields did not fall back to defaults: %+v", prefs)
 	}
+	if !prefs.CodeWordWrap {
+		t.Fatalf("expected legacy cached preferences missing codeWordWrap to fall back to true: %+v", prefs)
+	}
+	if _, err := s.DB.Exec(
+		`INSERT OR REPLACE INTO desktop_cache(key, value_json, updated_at) VALUES(?,?,?)`,
+		cacheKeyPreferences, `{"themeMode":"dark","codeWordWrap":false}`, time.Now().UTC().Format(time.RFC3339Nano),
+	); err != nil {
+		t.Fatal(err)
+	}
+	explicitFalse, ok, err := s.LoadCachedPreferences(ctx)
+	if err != nil || !ok || explicitFalse.CodeWordWrap {
+		t.Fatalf("expected explicit codeWordWrap=false preserved: ok=%v err=%v prefs=%+v", ok, err, explicitFalse)
+	}
 }
 
 func TestDesktopUpgradeRetiresUnboundProviderMetadata(t *testing.T) {

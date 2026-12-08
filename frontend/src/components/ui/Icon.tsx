@@ -90,7 +90,8 @@ export type IconName =
   | 'sideLink'
   | 'nodeSideLink'
   | 'userPlus'
-  | 'botPlus';
+  | 'botPlus'
+  | 'wrapText';
 
 const ICON_BODIES: Record<IconName, ReactNode> = {
   mindMap: <><rect x="9" y="3" width="6" height="5" rx="1" /><rect x="3" y="16" width="6" height="5" rx="1" /><rect x="15" y="16" width="6" height="5" rx="1" /><path d="M12 8v4m-6 4v-4h12v4" /></>,
@@ -631,6 +632,14 @@ const ICON_BODIES: Record<IconName, ReactNode> = {
     </>
   ),
   play: <polygon points="6 4 20 12 6 20 6 4" />,
+  wrapText: (
+    <>
+      <path d="M3 6h18" />
+      <path d="M3 12h15a3 3 0 1 1 0 6h-4" />
+      <path d="m16 16-2 2 2 2" />
+      <path d="M3 18h6" />
+    </>
+  ),
 };
 
 export interface IconProps {

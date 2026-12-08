@@ -605,11 +605,12 @@ func TestPreferenceImportLegacyIgnoresMissingWidthAndEphemeralCreate(t *testing.
 	ctx := context.Background()
 	_, _, convSvc, _, chatSvc, msgStore := setupServiceTestEnv(t)
 
-	// Legacy payload without chatWidthMode/chatManualWidth (0 value) still imports cleanly.
+	// Legacy payload without chatWidthMode/chatManualWidth/codeWordWrap still imports cleanly and preserves default-on codeWordWrap.
 	legacy := domain.DefaultPreferences()
 	legacy.ThemeMode = domain.ThemeModeDark
 	legacy.ChatWidthMode = ""
 	legacy.ChatManualWidth = 0
+	legacy.CodeWordWrap = false
 	prefSvc, ok := chatSvc.preferences.(*PreferenceService)
 	if !ok || prefSvc == nil {
 		t.Fatal("chat service has no preference service")
@@ -620,6 +621,9 @@ func TestPreferenceImportLegacyIgnoresMissingWidthAndEphemeralCreate(t *testing.
 	}
 	if imported.ChatWidthMode != domain.ChatWidthDefault || imported.ChatManualWidth != domain.DefaultChatManualWidth {
 		t.Fatalf("expected default width preserved on legacy import, got %+v", imported)
+	}
+	if !imported.CodeWordWrap {
+		t.Fatalf("expected codeWordWrap default true preserved on legacy import, got %+v", imported)
 	}
 
 	// Ephemeral conversation stays hidden from list while branch creates a persistent copy.

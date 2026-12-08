@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -420,5 +421,89 @@ func TestNormalChatStillAbortsOnClientCancelAndShutdownDrainsAgent(t *testing.T)
 	case <-chatCanceled:
 	case <-time.After(3 * time.Second):
 		t.Fatal("normal chat upstream was not canceled on client disconnect")
+	}
+}
+
+func TestBashCommandTimeoutFeedsRecoverableErrorBackToModelWithoutAbortingRun(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	var round atomic.Int32
+	var bodyMu sync.Mutex
+	var secondRoundBody string
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := round.Add(1)
+		if n == 2 {
+			raw, _ := io.ReadAll(r.Body)
+			bodyMu.Lock()
+			secondRoundBody = string(raw)
+			bodyMu.Unlock()
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if n == 1 {
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bash","function":{"name":"bash","arguments":"{\"command\":\"printf 'partial-stdout\\\\n'; sleep 3\",\"timeout\":5}"}}]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n")
+			return
+		}
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"recovered-after-timeout"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+
+	chatSvc, convs, msgs, _, conv, db := setupChatMCPFixture(t, upstream.URL, &stubMCPClient{})
+	conv.Mode = domain.ConversationModeAgent
+	if _, err := convs.Update(ctx, conv); err != nil {
+		t.Fatal(err)
+	}
+	rt := agent.NewGateway(store.NewAgentStore(db), dir, true)
+	allowed := []string{"bash"}
+	timeout := 1
+	if _, err := rt.UpdateSettings(ctx, agent.SettingsPatch{
+		AllowedTools:          &allowed,
+		CommandTimeoutSeconds: &timeout,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	chatSvc.WithAgent(rt)
+	t.Cleanup(func() {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = chatSvc.Shutdown(shutCtx)
+	})
+
+	prep, err := chatSvc.Prepare(ctx, service.StreamChatInput{ConversationID: conv.ID, Text: "run slow command"})
+	if err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	var events []domain.StreamEvent
+	if err := prep.Stream(ctx, func(ev domain.StreamEvent) error {
+		events = append(events, ev)
+		return nil
+	}); err != nil {
+		t.Fatalf("Stream failed on command timeout (expected recoverable continuation): %v", err)
+	}
+
+	if round.Load() != 2 {
+		t.Fatalf("expected 2 upstream rounds (timeout fed back to model), got %d", round.Load())
+	}
+	bodyMu.Lock()
+	capturedRound2 := secondRoundBody
+	bodyMu.Unlock()
+	if !strings.Contains(capturedRound2, "partial-stdout") || !strings.Contains(capturedRound2, "设置 → Agent") {
+		t.Fatalf("expected captured stdout and timeout hint in round 2 upstream body, got: %s", capturedRound2)
+	}
+	stored, err := msgs.ListByConversation(ctx, conv.ID)
+	if err != nil || len(stored) < 2 {
+		t.Fatalf("list messages: %v len=%d", err, len(stored))
+	}
+	var foundToolErr, foundRecovery bool
+	for _, b := range stored[len(stored)-1].Blocks {
+		if b.Type == domain.BlockTypeToolResult && b.IsError && strings.Contains(b.Content, "partial-stdout") && strings.Contains(b.Content, "设置 → Agent") {
+			foundToolErr = true
+		}
+		if b.Type == domain.BlockTypeText && strings.Contains(b.Text, "recovered-after-timeout") {
+			foundRecovery = true
+		}
+	}
+	if !foundToolErr || !foundRecovery {
+		t.Fatalf("expected recoverable tool error and final answer in stored blocks, got %+v", stored[len(stored)-1].Blocks)
 	}
 }

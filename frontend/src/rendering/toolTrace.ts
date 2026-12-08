@@ -13,13 +13,21 @@ export interface PairedToolEntriesResult {
   pairedResultIndexes: Set<number>;
 }
 
-export interface ProcessTraceSpan {
-  start: number;
-  end: number;
+export interface ProcessGroupSegment {
+  kind: 'process-group';
+  startIndex: number;
+  endIndex: number;
+  stepIndexes: number[];
   toolCount: number;
   thinkingCount: number;
-  stepCount: number;
+  hasLaterSubstantiveBlock: boolean;
 }
+
+export type ContentTimelineSegment =
+  | { kind: 'single-thinking'; blockIndex: number }
+  | { kind: 'single-tool'; blockIndex: number; entryIndex: number }
+  | { kind: 'block'; blockIndex: number }
+  | ProcessGroupSegment;
 
 const PREFERRED_ARG_KEYS = [
   'path',
@@ -224,35 +232,89 @@ export function summarizeToolArgs(
   return '';
 }
 
-export function buildProcessTrace(
+function isSubstantiveTextBlock(block: ContentBlock): boolean {
+  return block.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0;
+}
+
+/**
+ * Splits message blocks chronologically into top-level blocks and contiguous process windows.
+ * Only contiguous thinking/tool steps form a process window (whitespace-only text is skipped
+ * without breaking the window); single steps stay lightweight while >=2 steps group together.
+ */
+export function buildContentTimeline(
   blocks: ContentBlock[],
   paired: PairedToolEntriesResult,
-): ProcessTraceSpan | undefined {
-  if (paired.entries.size === 0) return undefined;
+): ContentTimelineSegment[] {
+  const segments: ContentTimelineSegment[] = [];
+  let pendingIndexes: number[] = [];
 
-  const isTool = (b: ContentBlock) => b.type === 'toolCall' || b.type === 'toolResult';
-  const start = blocks.findIndex((b) => b.type === 'thinking' || isTool(b));
-  let end = blocks.findLastIndex(isTool);
-  if (start < 0 || end < start) return undefined;
-  while (blocks[end + 1]?.type === 'thinking') end++;
-
-  let toolCount = 0;
-  let thinkingCount = 0;
-  let transitionTextCount = 0;
-
-  for (let i = start; i <= end; i++) {
-    if (paired.pairedResultIndexes.has(i)) continue;
-    const b = blocks[i];
-    if (paired.entries.has(i)) {
-      toolCount++;
-    } else if (b.type === 'thinking') {
-      thinkingCount++;
-    } else if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
-      transitionTextCount++;
+  const hasLaterSubstantiveAfter = (lastStepIdx: number): boolean => {
+    for (let j = lastStepIdx + 1; j < blocks.length; j++) {
+      if (paired.pairedResultIndexes.has(j)) continue;
+      const b = blocks[j];
+      if (b.type === 'image') continue;
+      if (b.type === 'text' && !isSubstantiveTextBlock(b)) continue;
+      return true;
     }
+    return false;
+  };
+
+  const flushPending = () => {
+    if (pendingIndexes.length === 0) return;
+    if (pendingIndexes.length === 1) {
+      const idx = pendingIndexes[0];
+      if (blocks[idx].type === 'thinking') {
+        segments.push({ kind: 'single-thinking', blockIndex: idx });
+      } else {
+        segments.push({ kind: 'single-tool', blockIndex: idx, entryIndex: idx });
+      }
+      pendingIndexes = [];
+      return;
+    }
+    let toolCount = 0;
+    let thinkingCount = 0;
+    for (const idx of pendingIndexes) {
+      if (blocks[idx].type === 'thinking') {
+        thinkingCount++;
+      } else {
+        toolCount++;
+      }
+    }
+    const startIndex = pendingIndexes[0];
+    const endIndex = pendingIndexes[pendingIndexes.length - 1];
+    segments.push({
+      kind: 'process-group',
+      startIndex,
+      endIndex,
+      stepIndexes: pendingIndexes,
+      toolCount,
+      thinkingCount,
+      hasLaterSubstantiveBlock: hasLaterSubstantiveAfter(endIndex),
+    });
+    pendingIndexes = [];
+  };
+
+  for (let i = 0; i < blocks.length; i++) {
+    if (paired.pairedResultIndexes.has(i)) continue;
+    const block = blocks[i];
+    if (block.type === 'image') continue;
+
+    if (block.type === 'text') {
+      if (!isSubstantiveTextBlock(block)) continue;
+      flushPending();
+      segments.push({ kind: 'block', blockIndex: i });
+      continue;
+    }
+
+    if (block.type === 'thinking' || paired.entries.has(i)) {
+      pendingIndexes.push(i);
+      continue;
+    }
+
+    flushPending();
+    segments.push({ kind: 'block', blockIndex: i });
   }
 
-  const stepCount = toolCount + thinkingCount + transitionTextCount;
-  if (toolCount === 0 || stepCount < 2) return undefined;
-  return { start, end, toolCount, thinkingCount, stepCount };
+  flushPending();
+  return segments;
 }

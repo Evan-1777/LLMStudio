@@ -1,6 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider } from '../app/AppProvider';
 import { SETTINGS_STORAGE_KEY, defaultSettings } from '../core/settings';
 import type { ContentBlock } from '../core/types';
@@ -295,33 +295,43 @@ describe('ContentRenderer and HTML sandbox', () => {
     // Paired toolResult is never rendered twice.
     expect(screen.getAllByText('lookup')).toHaveLength(1);
 
-    // Focus inside trace returns to trigger if auto-collapsed, and manual toggle persists across messageId replacement.
+    // Group 1 (lookup + lookup_more) completes independently once Between rounds arrives;
+    // summarize starts outside Group 1 right after Between rounds.
     rerender(view(7, Array(7).fill(true)));
-    expect(screen.getByRole('button', { name: /正在执行 · summarize/ })).toHaveAttribute('aria-expanded', 'true');
-    const traceBtn = screen.getByRole('button', { name: /正在执行 · summarize/ });
-    await user.click(traceBtn);
-    await user.click(traceBtn);
+    const firstCompletedGroup = screen.getByRole('button', { name: /工具调用 · 2 次 · 完成/ });
+    expect(firstCompletedGroup).toHaveAttribute('aria-expanded', 'false');
+    await user.click(firstCompletedGroup);
+    expect(firstCompletedGroup).toHaveAttribute('aria-expanded', 'true');
+    const midNote = screen.getByText('Between rounds');
+    expect(midNote.closest('.trace-timeline')).toBeNull();
+    expect(screen.getByRole('button', { name: /summarize/ })).toBeVisible();
 
     rerender(view(blocks.length, [], false, 'server-message'));
-    const doneTrace = screen.getByRole('button', { name: /工具调用 · 4 次 · 完成/ });
-    expect(doneTrace).toHaveAttribute('aria-expanded', 'true');
+    const traceButtons = screen.getAllByRole('button', { name: /工具调用 · 2 次 · 完成/ });
+    expect(traceButtons).toHaveLength(2);
+    const [doneGroup1, doneGroup2] = traceButtons;
+    expect(doneGroup1).toHaveAttribute('aria-expanded', 'true');
+    expect(doneGroup2).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(doneGroup2);
+    expect(doneGroup2).toHaveAttribute('aria-expanded', 'true');
 
     const reopenedLookup = screen.getByRole('button', { name: /lookup.*alpha/ });
     const summarizeStep = screen.getByRole('button', { name: /summarize/ });
     const orphanStep = screen.getByRole('button', { name: /orphan/ });
     const note = screen.getByText('Between rounds');
     const answer = screen.getByText('Final answer');
-    const inOrder = [screen.getByText('First text'), doneTrace, reopenedLookup, note, summarizeStep, orphanStep, answer];
+    const inOrder = [screen.getByText('First text'), doneGroup1, reopenedLookup, note, doneGroup2, summarizeStep, orphanStep, answer];
     inOrder.slice(1).forEach((node, i) =>
       expect(inOrder[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(),
     );
-    expect(note.closest('.trace-timeline')).not.toBeNull();
+    expect(note.closest('.trace-timeline')).toBeNull();
     expect(answer.closest('.trace-timeline')).toBeNull();
     expect(reopenedLookup).toHaveAttribute('aria-expanded', 'true');
     expect(summarizeStep).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('folds an interleaved thinking and tool timeline once and shows every tool directly on level 2', async () => {
+  it('folds interleaved thinking/tool groups independently while keeping progress text outside process groups', async () => {
     const user = userEvent.setup();
     const blocks: ContentBlock[] = [
       { type: 'thinking', thinking: 'first thought' },
@@ -347,31 +357,132 @@ describe('ContentRenderer and HTML sandbox', () => {
       </AppProvider>
     );
     const { rerender, unmount } = render(view(blocks, true));
-    expect(screen.getAllByRole('button', { name: '思考中…' })[0]).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getAllByRole('button', { name: /^思考过程/ })).toHaveLength(2);
+    // Group 1 already preceded Progress update and all its steps completed -> auto-collapsed independently.
+    const group1DuringStream = screen.getByRole('button', { name: /思考与工具 · 1 次 · 完成/ });
+    expect(group1DuringStream).toHaveAttribute('aria-expanded', 'false');
+    // Top-level progress text is directly visible outside any process group.
+    const progressNode = screen.getByText('Progress update');
+    expect(progressNode).toBeVisible();
+    expect(progressNode.closest('.trace-timeline')).toBeNull();
+    // Group 2 has active trailing thinking -> both outer group and inner thinking step stay expanded.
+    const thinkingBtns = screen.getAllByRole('button', { name: '思考中…' });
+    expect(thinkingBtns).toHaveLength(2);
+    expect(thinkingBtns[0]).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('third thought')).toBeVisible();
 
+    // Manually open Group 1 before final text completes.
+    await user.click(group1DuringStream);
+    expect(group1DuringStream).toHaveAttribute('aria-expanded', 'true');
+
     rerender(view([...blocks, { type: 'text', text: 'Final text' }]));
-    const trace = screen.getByRole('button', { name: /思考与工具 · 2 次 · 完成/ });
-    expect(trace).toHaveAttribute('aria-expanded', 'false');
+    const groups = screen.getAllByRole('button', { name: /思考与工具 · 1 次 · 完成/ });
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toHaveAttribute('aria-expanded', 'true');
+    expect(groups[1]).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Final text')).toBeVisible();
 
-    await user.click(trace);
-    expect(screen.getByText('Progress update')).toBeVisible();
+    await user.click(groups[1]);
     expect(screen.getAllByRole('button', { name: /^思考过程/ })).toHaveLength(3);
     expect(screen.getByRole('button', { name: /firstTool.*src\/a\.ts/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /secondTool.*src\/b\.ts/ })).toHaveAttribute('aria-expanded', 'false');
 
     const errorBlocks: ContentBlock[] = [...blocks, { type: 'toolCall', id: 'c', name: 'thirdTool' }];
     rerender(view(errorBlocks, false, 'error'));
-    expect(trace).toHaveAttribute('aria-expanded', 'true');
+    expect(groups[0]).toHaveAttribute('aria-expanded', 'true');
     for (const completed of screen.getAllByRole('button', { name: /^思考过程/ })) {
       expect(completed).toHaveAttribute('aria-expanded', 'false');
     }
     expect(screen.getByRole('button', { name: /thirdTool/ })).toBeVisible();
     unmount();
     render(view(errorBlocks, false, 'error'));
-    expect(screen.getByRole('button', { name: /思考与工具 · 3 次 · 未完成/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /思考与工具 · 1 次 · 完成/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /思考与工具 · 2 次 · 未完成/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps text and interactive HTML sandbox mounted without flicker when trailing tools append, and ignores whitespace text between tools', async () => {
+    const user = userEvent.setup();
+    const initialBlocks: ContentBlock[] = [
+      { type: 'text', text: '## Interactive Summary\n\n<div>Interactive Card</div>' },
+    ];
+    const renderMsg = (items: ContentBlock[], streaming: boolean, completed?: boolean[]) => (
+      <AppProvider skipInitialBootstrap>
+        <CollapseStateProvider>
+          <ContentRenderer
+            messageId="html-tail"
+            blocks={items}
+            isStreaming={streaming}
+            blockCompleted={completed}
+          />
+        </CollapseStateProvider>
+      </AppProvider>
+    );
+
+    const { rerender } = render(renderMsg(initialBlocks, true, [true]));
+    const frameBefore = screen.getByTitle('HTML 预览');
+    expect(frameBefore).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Interactive Summary' })).toBeVisible();
+
+    const withTailTools: ContentBlock[] = [
+      ...initialBlocks,
+      { type: 'toolCall', id: 't1', name: 'write', arguments: { path: 'report.md' } },
+      { type: 'toolResult', toolCallId: 't1', content: 'written' },
+      { type: 'text', text: '  \n\n  ' },
+      { type: 'toolCall', id: 't2', name: 'schedule', arguments: { action: 'list' } },
+    ];
+    rerender(renderMsg(withTailTools, true, [true, true, true, true, false]));
+    const frameDuringTail = screen.getByTitle('HTML 预览');
+    // Same iframe DOM instance stays mounted in place above trailing process group.
+    expect(frameDuringTail).toBe(frameBefore);
+    expect(frameDuringTail.closest('.trace-timeline')).toBeNull();
+    // Whitespace text does not split the two trailing tools into separate groups.
+    expect(screen.getByRole('button', { name: /正在执行 · schedule/ })).toHaveAttribute('aria-expanded', 'true');
+
+    // Stage 1 (with whitespace text inside) -> Stage report -> Stage 2 -> Final report:
+    // manual open on Group 1 survives Stage 1 completion & Stage 2 auto-collapse.
+    const stagedView = (items: ContentBlock[], streaming: boolean, completed?: boolean[]) => (
+      <AppProvider skipInitialBootstrap>
+        <CollapseStateProvider>
+          <ContentRenderer
+            messageId="staged-msg"
+            blocks={items}
+            isStreaming={streaming}
+            blockCompleted={completed}
+          />
+        </CollapseStateProvider>
+      </AppProvider>
+    );
+    const stage1Only: ContentBlock[] = [
+      { type: 'thinking', thinking: 'plan search' },
+      { type: 'toolCall', id: 'g1a', name: 'grep', arguments: { pattern: 'x' } },
+      { type: 'text', text: ' \n ' },
+      { type: 'toolResult', toolCallId: 'g1a', content: 'r1' },
+      { type: 'toolCall', id: 'g1b', name: 'read', arguments: { path: 'x.ts' } },
+      { type: 'toolResult', toolCallId: 'g1b', content: 'r2' },
+    ];
+    const { rerender: rerenderStaged } = render(
+      stagedView(stage1Only, true, [true, true, true, true, true, true]),
+    );
+    const g1Btn = screen.getByRole('button', { name: /思考与工具 · 生成中…/ });
+    expect(g1Btn).toHaveAttribute('aria-expanded', 'true');
+    // Clicking once sets manual override = false (collapsed) then clicking again = true (open).
+    await user.click(g1Btn);
+    await user.click(g1Btn);
+    expect(g1Btn).toHaveAttribute('aria-expanded', 'true');
+
+    const withStage2: ContentBlock[] = [
+      ...stage1Only,
+      { type: 'text', text: '阶段进展已完成前半部分' },
+      { type: 'toolCall', id: 'g2a', name: 'edit', arguments: { path: 'x.ts' } },
+      { type: 'toolResult', toolCallId: 'g2a', content: 'e1' },
+      { type: 'toolCall', id: 'g2b', name: 'bash', arguments: { command: 'go test' } },
+      { type: 'toolResult', toolCallId: 'g2b', content: 'ok' },
+      { type: 'text', text: '全部完成，见总结。' },
+    ];
+    rerenderStaged(stagedView(withStage2, false));
+    expect(screen.getByRole('button', { name: /思考与工具 · 2 次 · 完成/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /工具调用 · 2 次 · 完成/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('阶段进展已完成前半部分')).toBeVisible();
+    expect(screen.getByText('全部完成，见总结。')).toBeVisible();
   });
 
   it('keeps aborted incomplete timelines open and toggles tool details directly at level 2', async () => {
@@ -880,5 +991,113 @@ describe('ContentRenderer and HTML sandbox', () => {
     for (const frame of frames) {
       expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
     }
+  });
+
+  it('defaults codeWordWrap on, toggles per card without mutating siblings, hides wrap button in HTML preview, and copies raw source', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const longLine = 'https://example.com/' + 'very_long_unbroken_segment_'.repeat(6);
+    const md = [
+      '```ts',
+      `const url = "${longLine}";`,
+      '```',
+      '',
+      '```ts',
+      'const sibling = "keep-wrapping";',
+      '```',
+      '',
+      '```html',
+      '<div class="wide">' + longLine + '</div>',
+      '```',
+    ].join('\n');
+
+    const { container } = render(
+      <AppProvider skipInitialBootstrap>
+        <CollapseStateProvider>
+          <MarkdownDocument content={md} collapsePrefix="wrap-test" />
+        </CollapseStateProvider>
+      </AppProvider>,
+    );
+
+    const wrapButtons = screen.getAllByRole('button', { name: '自动换行' });
+    // Two ts code blocks + one html block in source view = 3 wrap toggle buttons.
+    expect(wrapButtons).toHaveLength(3);
+    const pres = Array.from(container.querySelectorAll('pre.code-pre'));
+    expect(pres).toHaveLength(3);
+    for (const pre of pres) {
+      expect(pre).toHaveClass('code-pre--wrap');
+      expect(pre).toHaveAttribute('class', expect.stringContaining('code-pre--wrap'));
+    }
+
+    // Local toggle on first card changes only the first card, leaving sibling and global intact.
+    await user.click(wrapButtons[0]);
+    expect(wrapButtons[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(pres[0]).not.toHaveClass('code-pre--wrap');
+    expect(pres[1]).toHaveClass('code-pre--wrap');
+    expect(wrapButtons[1]).toHaveAttribute('aria-pressed', 'true');
+
+    // Copying un-wrapped or wrapped code still copies the exact unmodified source string.
+    const copyButtons = screen.getAllByRole('button', { name: '复制代码' });
+    await user.click(copyButtons[0]);
+    expect(writeText).toHaveBeenCalledWith(`const url = "${longLine}";`);
+
+    // Switching HTML card to preview hides its wrap toggle button; switching back restores it.
+    await user.click(screen.getByRole('button', { name: '预览 HTML' }));
+    expect(screen.getAllByRole('button', { name: '自动换行' })).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: '查看源码' }));
+    expect(screen.getAllByRole('button', { name: '自动换行' })).toHaveLength(3);
+
+    // When global codeWordWrap=false with visualHtmlRender=true, streaming HTML & extension blocks respect false.
+    localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ ...defaultSettings(), codeWordWrap: false, visualHtmlRender: true }),
+    );
+    const { container: offContainer } = render(
+      <AppProvider skipInitialBootstrap>
+        <ContentRenderer
+          messageId="wrap-off"
+          isStreaming
+          blocks={[
+            { type: 'customArtifact', extra: { token: longLine } } as ContentBlock,
+            { type: 'text', text: '<div>streaming-raw' },
+          ]}
+        />
+      </AppProvider>,
+    );
+    const streamingPre = offContainer.querySelector('pre.code-pre--streaming');
+    expect(streamingPre).toBeInTheDocument();
+    expect(streamingPre).not.toHaveClass('code-pre--wrap');
+    const extBtn = within(offContainer as HTMLElement).getByRole('button', { name: '自动换行' });
+    expect(extBtn).toHaveAttribute('aria-pressed', 'false');
+    await user.click(within(offContainer as HTMLElement).getByRole('button', { name: /customArtifact/ }));
+    await user.click(extBtn);
+    expect(extBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(offContainer.querySelectorAll('pre.code-pre--wrap')).toHaveLength(1);
+
+    // When visualHtmlRender=false & codeWordWrap=false, RawHtmlCodeCard follows global false and toggles locally.
+    localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ ...defaultSettings(), codeWordWrap: false, visualHtmlRender: false }),
+    );
+    const { container: rawContainer } = render(
+      <AppProvider skipInitialBootstrap>
+        <ContentRenderer
+          messageId="wrap-raw-off"
+          isStreaming={false}
+          blocks={[{ type: 'text', text: '<div>raw-card</div>' }]}
+        />
+      </AppProvider>,
+    );
+    const rawPre = rawContainer.querySelector('pre.code-pre');
+    expect(rawPre).toBeInTheDocument();
+    expect(rawPre).not.toHaveClass('code-pre--wrap');
+    const rawWrapBtn = within(rawContainer as HTMLElement).getByRole('button', { name: '自动换行' });
+    await user.click(rawWrapBtn);
+    expect(rawPre).toHaveClass('code-pre--wrap');
   });
 });

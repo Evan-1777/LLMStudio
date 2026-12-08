@@ -242,6 +242,34 @@ func TestPreferenceStoreDefaultsPartialUpdateAndLegacyImport(t *testing.T) {
 	if err != nil || reloadedGraph.GraphMarkdownRender || reloadedGraph.GraphVisualHTMLRender {
 		t.Fatalf("expected graph render preferences false after reopen, got %+v err=%v", reloadedGraph, err)
 	}
+
+	// CodeWordWrap defaults true, persists explicit false/true updates across reopen, and stays unaffected by legacy import.
+	if !reloadedGraph.CodeWordWrap {
+		t.Fatalf("expected codeWordWrap default true, got %+v", reloadedGraph)
+	}
+	disableWrap := false
+	updatedWrap, _, err := prefs.Update(ctx, domain.PreferencesPatch{CodeWordWrap: &disableWrap}, false, validatePrefs)
+	if err != nil || updatedWrap.CodeWordWrap {
+		t.Fatalf("expected codeWordWrap updated to false, got %+v err=%v", updatedWrap, err)
+	}
+	if _, _, err := prefs.Update(ctx, patchFromPreferences(domain.DefaultPreferences()), true, validatePrefs); err != nil {
+		t.Fatalf("legacy import after codeWordWrap update: %v", err)
+	}
+	_ = db.Close()
+	db, err = OpenSQLite(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("reopen sqlite for codeWordWrap: %v", err)
+	}
+	prefs = NewPreferenceStore(db)
+	reloadedWrap, _, err := prefs.Get(ctx)
+	if err != nil || reloadedWrap.CodeWordWrap {
+		t.Fatalf("expected codeWordWrap false after reopen, got %+v err=%v", reloadedWrap, err)
+	}
+	enableWrap := true
+	reEnabledWrap, _, err := prefs.Update(ctx, domain.PreferencesPatch{CodeWordWrap: &enableWrap}, false, validatePrefs)
+	if err != nil || !reEnabledWrap.CodeWordWrap {
+		t.Fatalf("expected codeWordWrap restored to true, got %+v err=%v", reEnabledWrap, err)
+	}
 }
 
 func TestPreferenceStoreTopicDefaultsAndLastModel(t *testing.T) {

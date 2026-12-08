@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"time"
 
 	"llmstudio/backend/internal/domain"
 	"llmstudio/backend/internal/service"
@@ -33,13 +34,31 @@ func (h *ChatHandler) Stream(w http.ResponseWriter, r *http.Request) {
 
 	sse := NewSSEWriter(w)
 	sse.Start()
+	stop := sse.StartHeartbeat(r.Context(), DefaultSSEHeartbeatInterval)
+	defer stop()
 	_ = prepared.Stream(r.Context(), sse.WriteEvent)
 }
 
 func (h *ChatHandler) AttachRunStream(w http.ResponseWriter, r *http.Request) {
+	h.attachRunStreamWithInterval(w, r, DefaultSSEHeartbeatInterval)
+}
+
+func (h *ChatHandler) attachRunStreamWithInterval(w http.ResponseWriter, r *http.Request, interval time.Duration) {
 	id := r.PathValue("id")
 	sse := NewSSEWriter(w)
-	attached, _ := h.svc.SubscribeRun(r.Context(), id, sse.Start, sse.WriteEvent)
+	var stop func()
+	defer func() {
+		if stop != nil {
+			stop()
+		}
+	}()
+	onReady := func() {
+		sse.Start()
+		if stop == nil {
+			stop = sse.StartHeartbeat(r.Context(), interval)
+		}
+	}
+	attached, _ := h.svc.SubscribeRun(r.Context(), id, onReady, sse.WriteEvent)
 	if !attached {
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -126,7 +145,7 @@ func (h *ChatHandler) ExecuteTools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.ConversationID = r.PathValue("id")
-	StreamSSEToolEvents(w, in.ConversationID, writeServiceError, func(emit func(domain.StreamEvent) error) error {
-		return h.svc.ExecuteTools(r.Context(), in, emit)
+	StreamSSEToolEvents(r.Context(), w, in.ConversationID, writeServiceError, func(onReady func(), emit func(domain.StreamEvent) error) error {
+		return h.svc.ExecuteToolsWithReady(r.Context(), in, onReady, emit)
 	})
 }

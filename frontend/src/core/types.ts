@@ -464,6 +464,7 @@ export interface AgentSettings {
   availableTools: string[];
   injectAgentMd: boolean;
   markdownVisualRender: boolean;
+  commandTimeoutSeconds: number;
   skills: AgentSkillSummary[];
 }
 
@@ -472,6 +473,7 @@ export interface AgentSettingsPatch {
   allowedTools?: string[];
   injectAgentMd?: boolean;
   markdownVisualRender?: boolean;
+  commandTimeoutSeconds?: number;
 }
 
 export type WorkspacePreviewKind = 'markdown' | 'text' | 'unsupported';
@@ -971,6 +973,7 @@ export interface ServerPreferences {
   fontSize: number;
   builtinTimeToolEnabled: boolean;
   mathRenderEnabled: boolean;
+  codeWordWrap: boolean;
   defaultTopicMode: ConversationMode;
   lastProviderId: string;
   lastModelId: string;
@@ -992,6 +995,7 @@ export type ServerPreferencesImport = Omit<
   | 'fontSize'
   | 'builtinTimeToolEnabled'
   | 'mathRenderEnabled'
+  | 'codeWordWrap'
   | 'defaultTopicMode'
   | 'lastProviderId'
   | 'lastModelId'

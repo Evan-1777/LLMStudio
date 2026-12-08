@@ -275,4 +275,115 @@ test.describe('topic content search, graph notes, persistence, and side referenc
     await expect(page.getByText('单节点')).toBeVisible();
     await expect(page.getByText('助手消息')).toBeVisible();
   });
+
+  test('deduplicates shared ancestor nodes across multi-anchor side refs, fans out ports, and distinguishes hover roles', async ({
+    appUrl,
+    upstream,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seedMockProviderViaApi(appUrl, upstream.url);
+    await connectWithToken(page, appUrl);
+    await page.getByRole('button', { name: '选择模型' }).click();
+    await page.getByRole('option', { name: /Mock Chat/ }).click();
+
+    const input = page.getByRole('textbox', { name: '消息输入框' });
+    const openGraph = page.getByRole('button', { name: '对话缩略图' });
+    const stage = page.getByRole('region', { name: '对话图谱' });
+    const send = async (text: string) => {
+      await input.fill(text);
+      await page.getByRole('button', { name: '发送消息' }).click();
+      await expect(page.getByText(new RegExp('Reply #\\d+ to: ' + text))).toBeVisible();
+      await expect(openGraph).toBeEnabled();
+    };
+
+    // Trunk M1, shared ancestor branch B1 -> C1, independent branch Indep, and child M2 under M1.
+    await send('Anchor M1');
+    await openGraph.click();
+    await stage.getByRole('button', { name: '新建空白分支' }).click();
+    await stage.locator('[data-kind="branch"] .cg-node__body').dblclick();
+    await send('Shared B1');
+    await send('Downstream C1');
+
+    await openGraph.click();
+    await stage.getByRole('button', { name: '新建空白分支' }).click();
+    await stage.locator('[data-kind="branch"] .cg-node__body').last().dblclick();
+    await send('Indep D1');
+
+    await openGraph.click();
+    const m1Asst = stage.locator('[data-kind="assistant"]', { hasText: 'Anchor M1' });
+    await m1Asst.hover();
+    await m1Asst.getByRole('button', { name: '跳转至此消息' }).click();
+    await send('Anchor M2');
+
+    // Attach B1 -> M1, then attach both C1 and Indep D1 -> M2.
+    await openGraph.click();
+    const b1Asst = stage.locator('[data-kind="assistant"]', { hasText: 'Shared B1' });
+    const c1Asst = stage.locator('[data-kind="assistant"]', { hasText: 'Downstream C1' });
+    const d1Asst = stage.locator('[data-kind="assistant"]', { hasText: 'Indep D1' });
+    const m2Asst = stage.locator('[data-kind="assistant"]', { hasText: 'Anchor M2' });
+    const b1Id = (await b1Asst.getAttribute('data-graph-node'))!;
+    const c1Id = (await c1Asst.getAttribute('data-graph-node'))!;
+    const m2Id = (await m2Asst.getAttribute('data-graph-node'))!;
+
+    await b1Asst.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '侧边接入至…', exact: true }).click();
+    await m1Asst.locator('.cg-node__body').click();
+    await expect(stage.locator('[data-sideref-edge]')).toHaveCount(1);
+
+    await c1Asst.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '侧边接入至…', exact: true }).click();
+    await m2Asst.locator('.cg-node__body').click();
+    await expect(stage.locator('[data-sideref-edge]')).toHaveCount(2);
+
+    await d1Asst.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '侧边接入至…', exact: true }).click();
+    await m2Asst.locator('.cg-node__body').click();
+    await expect(stage.locator('[data-sideref-edge]')).toHaveCount(3);
+
+    // Multi-edge target ports on M2 must have separated target Y coordinates.
+    const m2TargetEndYs = await stage
+      .locator(`[data-sideref-edge^="${m2Id}:"] path.cg-edge-hit`)
+      .evaluateAll((paths) =>
+        paths.map((p) => {
+          const d = p.getAttribute('d') ?? '';
+          const m = d.match(/([\d.]+)\s+([\d.]+)\s*$/);
+          return m ? Number(m[2]) : NaN;
+        }),
+      );
+    expect(m2TargetEndYs).toHaveLength(2);
+    expect(Math.abs(m2TargetEndYs[0]! - m2TargetEndYs[1]!)).toBeGreaterThanOrEqual(8);
+
+    // Hovering C1 -> M2 highlights C1 as added and B1 as already deduped across light & dark themes.
+    const c1EdgeKey = await stage
+      .locator(`[data-sideref-edge^="${m2Id}:"]`)
+      .evaluateAll(
+        (els, cid) => els.map((el) => el.getAttribute('data-sideref-edge')).find((k) => k?.includes(cid)) ?? '',
+        c1Id,
+      );
+    expect(c1EdgeKey).toBeTruthy();
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      const c1EdgeDetach = stage.locator(`button.cg-edge-detach[data-sideref-key="${c1EdgeKey}"]`);
+      await c1EdgeDetach.hover();
+      await expect(stage.locator(`[data-graph-node="${c1Id}"]`)).toHaveAttribute('data-sideref-role', 'added');
+      await expect(stage.locator(`[data-graph-node="${b1Id}"]`)).toHaveAttribute('data-sideref-role', 'deduped');
+    }
+
+    // Jump to M2: badge reflects 2 added & 1 deduped, upstream receives B1 only once at M1.
+    await m2Asst.hover();
+    await m2Asst.getByRole('button', { name: '跳转至此消息' }).click();
+    const m2BadgeRow = page.locator('[data-sideref-count="2"]').first();
+    await expect(m2BadgeRow).toHaveAttribute('data-sideref-added', '2');
+    await expect(m2BadgeRow).toHaveAttribute('data-sideref-deduped', '1');
+    await m2BadgeRow.getByRole('button').click();
+    await expect(page.getByText('本次新增 2 条')).toBeVisible();
+    await expect(page.getByText('上文已去重 1 条')).toHaveCount(2);
+
+    await send('Final multi-anchor check');
+    const sent = JSON.stringify(upstream.lastChatBodies.at(-1)?.messages ?? []);
+    expect(sent.match(/Reply #2 to: Shared B1/g)?.length ?? 0).toBe(1);
+    expect(sent.match(/Reply #3 to: Downstream C1/g)?.length ?? 0).toBe(1);
+    expect(sent.match(/Reply #4 to: Indep D1/g)?.length ?? 0).toBe(1);
+  });
 });

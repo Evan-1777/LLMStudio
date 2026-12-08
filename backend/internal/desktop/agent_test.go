@@ -523,3 +523,81 @@ func TestDesktopCloudWorkspaceManagementProxyAndLocalIsolation(t *testing.T) {
 		t.Fatalf("batch delete status=%d body=%s", resp.StatusCode, body)
 	}
 }
+
+func TestDesktopAndCloudAgentCommandTimeoutIsolation(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.OpenSQLite(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ls, err := OpenDesktopStore(ctx, filepath.Join(t.TempDir(), "desktop-timeout.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ls.Close()
+
+	cloudRuntime := agent.NewGateway(store.NewAgentStore(db), t.TempDir(), true)
+	cloudSrv := httptest.NewServer(httpapi.NewRouter(httpapi.RouterDeps{
+		Config:       config.Config{AccessToken: "gw-tok"},
+		AgentRuntime: cloudRuntime,
+	}))
+	defer cloudSrv.Close()
+
+	facade, err := NewServer(ServerConfig{
+		Store: ls,
+		Cloud: NewCloudClient(cloudSrv.URL, "gw-tok"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	desktopSrv := httptest.NewServer(facade.Handler())
+	defer desktopSrv.Close()
+
+	call := func(method, path, body string) (int, agent.Settings) {
+		t.Helper()
+		var reader io.Reader
+		if body != "" {
+			reader = strings.NewReader(body)
+		}
+		req, _ := http.NewRequestWithContext(ctx, method, desktopSrv.URL+path, reader)
+		req.Header.Set("Authorization", "Bearer "+facade.Token())
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		var out agent.Settings
+		_ = json.Unmarshal(raw, &out)
+		return resp.StatusCode, out
+	}
+
+	if code, localDef := call("GET", "/api/v1/agent/settings?scope=local", ""); code != 200 || localDef.CommandTimeoutSeconds != 120 {
+		t.Fatalf("local default: code=%d settings=%+v", code, localDef)
+	}
+	if code, cloudDef := call("GET", "/api/v1/agent/settings?scope=cloud", ""); code != 200 || cloudDef.CommandTimeoutSeconds != 120 {
+		t.Fatalf("cloud default: code=%d settings=%+v", code, cloudDef)
+	}
+	if code, _ := call("PATCH", "/api/v1/agent/settings?scope=local", `{"commandTimeoutSeconds":-1}`); code != 400 {
+		t.Fatalf("expected 400 for negative timeout, got %d", code)
+	}
+	if code, _ := call("PATCH", "/api/v1/agent/settings?scope=cloud", `{"commandTimeoutSeconds":86401}`); code != 400 {
+		t.Fatalf("expected 400 for oversized timeout, got %d", code)
+	}
+	if code, localPatched := call("PATCH", "/api/v1/agent/settings?scope=local", `{"commandTimeoutSeconds":0}`); code != 200 || localPatched.CommandTimeoutSeconds != 0 {
+		t.Fatalf("patch local unlimited: code=%d settings=%+v", code, localPatched)
+	}
+	if code, cloudCheck := call("GET", "/api/v1/agent/settings?scope=cloud", ""); code != 200 || cloudCheck.CommandTimeoutSeconds != 120 {
+		t.Fatalf("cloud affected by local unlimited update: code=%d settings=%+v", code, cloudCheck)
+	}
+	if code, cloudPatched := call("PATCH", "/api/v1/agent/settings?scope=cloud", `{"commandTimeoutSeconds":300}`); code != 200 || cloudPatched.CommandTimeoutSeconds != 300 {
+		t.Fatalf("patch cloud 300s: code=%d settings=%+v", code, cloudPatched)
+	}
+	if code, localCheck := call("GET", "/api/v1/agent/settings?scope=local", ""); code != 200 || localCheck.CommandTimeoutSeconds != 0 {
+		t.Fatalf("local affected by cloud update: code=%d settings=%+v", code, localCheck)
+	}
+}

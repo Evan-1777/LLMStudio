@@ -79,6 +79,7 @@ type Preferences struct {
 	MathRenderEnabled            bool   `json:"mathRenderEnabled"`
 	GraphMarkdownRender          bool   `json:"graphMarkdownRender"`
 	GraphVisualHTMLRender        bool   `json:"graphVisualHtmlRender"`
+	CodeWordWrap                 bool   `json:"codeWordWrap"`
 	DefaultTopicMode             string `json:"defaultTopicMode"`
 	LastProviderID               string `json:"lastProviderId"`
 	LastModelID                  string `json:"lastModelId"`
@@ -107,6 +108,7 @@ func DefaultPreferences() Preferences {
 		MathRenderEnabled:            true,
 		GraphMarkdownRender:          true,
 		GraphVisualHTMLRender:        true,
+		CodeWordWrap:                 true,
 		DefaultTopicMode:             ConversationModeChat,
 	}
 }
@@ -138,6 +140,7 @@ type PreferencesPatch struct {
 	MathRenderEnabled            *bool   `json:"mathRenderEnabled"`
 	GraphMarkdownRender          *bool   `json:"graphMarkdownRender"`
 	GraphVisualHTMLRender        *bool   `json:"graphVisualHtmlRender"`
+	CodeWordWrap                 *bool   `json:"codeWordWrap"`
 	DefaultTopicMode             *string `json:"defaultTopicMode"`
 	LastProviderID               *string `json:"lastProviderId"`
 	LastModelID                  *string `json:"lastModelId"`
@@ -214,6 +217,9 @@ func (p PreferencesPatch) Merge(base Preferences) Preferences {
 	}
 	if p.GraphVisualHTMLRender != nil {
 		out.GraphVisualHTMLRender = *p.GraphVisualHTMLRender
+	}
+	if p.CodeWordWrap != nil {
+		out.CodeWordWrap = *p.CodeWordWrap
 	}
 	if p.DefaultTopicMode != nil {
 		out.DefaultTopicMode = *p.DefaultTopicMode

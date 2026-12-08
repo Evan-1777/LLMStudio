@@ -342,6 +342,7 @@ export function HtmlPreview({
 }) {
   const { settings, toast } = useApp();
   const [previewOverride, setPreviewOverride] = useState<boolean | null>(null);
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
   const [copied, setCopied] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -349,6 +350,7 @@ export function HtmlPreview({
   const showPreview =
     canPreview &&
     (previewOverride ?? defaultHtmlPreview ?? settings.defaultHtmlPreview);
+  const wordWrap = wrapOverride ?? settings.codeWordWrap;
 
   const defaultCollapsed = shouldAutoCollapseText(html, settings);
 
@@ -371,6 +373,17 @@ export function HtmlPreview({
         defaultCollapsed={defaultCollapsed}
         actions={
           <>
+            {!showPreview ? (
+              <IconButton
+                size="sm"
+                icon="wrapText"
+                label="自动换行"
+                title={wordWrap ? '当前：自动换行（点击切换横向滚动）' : '当前：横向滚动（点击开启自动换行）'}
+                aria-pressed={wordWrap}
+                active={wordWrap}
+                onClick={() => setWrapOverride(!wordWrap)}
+              />
+            ) : null}
             {canPreview ? (
               <IconButton
                 size="sm"
@@ -399,7 +412,7 @@ export function HtmlPreview({
         {showPreview ? (
           <SandboxedIframe html={html} />
         ) : (
-          <pre className="code-pre">
+          <pre className={wordWrap ? 'code-pre code-pre--wrap' : 'code-pre'}>
             <code>{html}</code>
           </pre>
         )}

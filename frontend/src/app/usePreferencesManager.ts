@@ -144,6 +144,7 @@ export function usePreferencesManager({
         fontSize: _fs,
         builtinTimeToolEnabled: _bt,
         mathRenderEnabled: _mr,
+        codeWordWrap: _cww,
         defaultTopicMode: _dt,
         lastProviderId: _lp,
         lastModelId: _lm,

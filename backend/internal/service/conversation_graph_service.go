@@ -39,18 +39,39 @@ func expandSideReferences(all []domain.Message, activePath []domain.Message) []d
 		}
 	}
 
-	mainAncestors := make(map[string]bool, len(activePath))
+	mainAncestors := make(map[string]bool, len(all))
+	// Walk upward from byID[m.ID] so projected compaction checkpoints (whose synthetic
+	// copy omits ParentID) still bridge to pre-compaction main ancestors without
+	// misclassifying independent parentless side branches.
+	markAncestors := func(m domain.Message) {
+		curID := m.ID
+		if curID == "" {
+			curID = m.ParentID
+		}
+		for first := true; curID != ""; first = false {
+			if mainAncestors[curID] {
+				break
+			}
+			mainAncestors[curID] = true
+			if cur, ok := byID[curID]; ok {
+				curID = cur.ParentID
+			} else if first && curID == m.ID {
+				curID = m.ParentID
+			} else {
+				break
+			}
+		}
+	}
+
+	seenMsg := make(map[string]bool)
 	out := make([]domain.Message, 0, len(activePath)+2)
 	for _, m := range activePath {
-		if m.ID != "" {
-			mainAncestors[m.ID] = true
-		}
+		markAncestors(m)
 		out = append(out, m)
 		if m.GraphMeta == nil || len(m.GraphMeta.SideRefs) == 0 {
 			continue
 		}
 
-		seenMsg := make(map[string]bool)
 		var refParts []string
 		for _, ref := range m.GraphMeta.SideRefs {
 			if ref.SourceMessageID == "" {

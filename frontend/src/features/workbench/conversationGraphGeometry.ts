@@ -13,11 +13,63 @@ export function nodeSideOutPort(node: GraphNode): Point {
   return { x: node.x + node.width / 2 + NODE_SIDE_OUT_OFFSET_X, y: node.y + node.height };
 }
 
-export function sidePort(node: GraphNode, side: 'left' | 'right'): Point {
-  return {
-    x: side === 'left' ? node.x : node.x + node.width,
-    y: node.y + node.height / 2,
-  };
+export function sidePort(
+  node: GraphNode,
+  side: 'left' | 'right',
+  slotIndex = 0,
+  slotCount = 1,
+): Point {
+  const x = side === 'left' ? node.x : node.x + node.width;
+  const centerY = node.y + node.height / 2;
+  if (slotCount <= 1) {
+    return { x, y: centerY };
+  }
+  const padY = Math.min(12, node.height * 0.18);
+  const usableSpan = Math.max(0, node.height - 2 * padY);
+  const step = Math.min(18, usableSpan / (slotCount - 1));
+  const offset = (slotIndex - (slotCount - 1) / 2) * step;
+  return { x, y: centerY + offset };
+}
+
+export interface SideRefPortAssignment {
+  key: string;
+  targetNode: GraphNode;
+  sourceNode: GraphNode;
+  side: 'left' | 'right';
+}
+
+export function computeSideRefTargetPorts(
+  entries: readonly SideRefPortAssignment[],
+): Map<string, Point> {
+  const ports = new Map<string, Point>();
+  const groups = new Map<string, SideRefPortAssignment[]>();
+  for (const entry of entries) {
+    const groupKey = `${entry.targetNode.id}:${entry.side}`;
+    const list = groups.get(groupKey);
+    if (list) list.push(entry);
+    else groups.set(groupKey, [entry]);
+  }
+  for (const list of groups.values()) {
+    if (list.length === 1) {
+      const only = list[0];
+      ports.set(only.key, sidePort(only.targetNode, only.side));
+      continue;
+    }
+    const sorted = [...list].sort((a, b) => {
+      const aCy = a.sourceNode.y + a.sourceNode.height / 2;
+      const bCy = b.sourceNode.y + b.sourceNode.height / 2;
+      if (aCy !== bCy) return aCy - bCy;
+      const aCx = a.sourceNode.x + a.sourceNode.width / 2;
+      const bCx = b.sourceNode.x + b.sourceNode.width / 2;
+      if (aCx !== bCx) return aCx - bCx;
+      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    });
+    for (let i = 0; i < sorted.length; i++) {
+      const item = sorted[i];
+      ports.set(item.key, sidePort(item.targetNode, item.side, i, sorted.length));
+    }
+  }
+  return ports;
 }
 
 export function notePortPoint(node: GraphNode, side: GraphNotePort): Point {

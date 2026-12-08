@@ -174,3 +174,47 @@ test('continues running Agent conversation in background across navigation, reco
   await page.reload();
   await expect(page.getByText('已停止')).toBeVisible();
 });
+
+test('configures and persists agent command timeout presets, validation, and unlimited mode across reload', async ({
+  appUrl,
+  page,
+}) => {
+  await connectWithToken(page, appUrl);
+  await page.getByRole('link', { name: '设置' }).click();
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+
+  const badge = page.getByTestId('agent-timeout-badge');
+  const input = page.getByLabel('自定义命令超时秒数');
+  await expect(badge).toHaveText('120 秒');
+  await expect(page.getByRole('button', { name: '120 秒' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Invalid custom input displays accessible alert and blocks save.
+  await input.fill('86401');
+  await input.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(badge).toHaveText('120 秒');
+
+  // Preset unlimited ("不限时") works and persists across 375px light/dark views.
+  await page.getByRole('button', { name: '不限时' }).click();
+  await expect(badge).toHaveText('不限时');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 375, height: 800 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+    ).toBe(true);
+  }
+
+  // Valid custom value commits on Enter and persists across full page reload.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await input.fill('240');
+  await input.press('Enter');
+  await expect(badge).toHaveText('240 秒');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  await expect(page.getByTestId('agent-timeout-badge')).toHaveText('240 秒');
+  await expect(page.getByLabel('自定义命令超时秒数')).toHaveValue('240');
+});

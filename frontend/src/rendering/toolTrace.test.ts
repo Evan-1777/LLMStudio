@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ContentBlock } from '../core/types';
 import {
+  buildContentTimeline,
   buildPairedToolEntries,
-  buildProcessTrace,
   firstNonEmptyLine,
   summarizeToolArgs,
   toolIconName,
@@ -93,23 +93,87 @@ describe('toolTrace helpers', () => {
     expect(paired.entries.get(6)?.result?.content).toBe('unmatched');
     expect(Array.from(paired.pairedResultIndexes).sort((a, b) => a - b)).toEqual([2, 3, 5]);
 
-    const trace = buildProcessTrace(blocks, paired);
-    expect(trace).toEqual({
-      start: 0,
-      end: 6,
-      toolCount: 4,
-      thinkingCount: 0,
-      stepCount: 4,
-    });
+    const timeline = buildContentTimeline(blocks, paired);
+    expect(timeline).toEqual([
+      {
+        kind: 'process-group',
+        startIndex: 0,
+        endIndex: 6,
+        stepIndexes: [0, 1, 4, 6],
+        toolCount: 4,
+        thinkingCount: 0,
+        hasLaterSubstantiveBlock: false,
+      },
+    ]);
   });
 
-  it('omits outer process trace for a single standalone tool call', () => {
-    const blocks: ContentBlock[] = [
+  it('keeps single steps ungrouped while preserving whitespace-separated tools in one process group and splitting on substantive text', () => {
+    const singleBlocks: ContentBlock[] = [
       { type: 'toolCall', id: 'c1', name: 'read', arguments: { path: 'a.txt' } },
       { type: 'toolResult', toolCallId: 'c1', toolName: 'read', content: 'A' },
       { type: 'text', text: 'Final answer' },
     ];
-    const paired = buildPairedToolEntries(blocks);
-    expect(buildProcessTrace(blocks, paired)).toBeUndefined();
+    expect(buildContentTimeline(singleBlocks, buildPairedToolEntries(singleBlocks))).toEqual([
+      { kind: 'single-tool', blockIndex: 0, entryIndex: 0 },
+      { kind: 'block', blockIndex: 2 },
+    ]);
+
+    // Text + HTML report followed by trailing tools keeps text top-level and trailing tools grouped.
+    const reportThenTools: ContentBlock[] = [
+      { type: 'text', text: '## 报告\n\n<div>card</div>' },
+      { type: 'thinking', thinking: 'schedule cleanup' },
+      { type: 'toolCall', id: 'w1', name: 'write', arguments: { path: 'out.md' } },
+      { type: 'toolResult', toolCallId: 'w1', content: 'ok' },
+    ];
+    expect(buildContentTimeline(reportThenTools, buildPairedToolEntries(reportThenTools))).toEqual([
+      { kind: 'block', blockIndex: 0 },
+      {
+        kind: 'process-group',
+        startIndex: 1,
+        endIndex: 2,
+        stepIndexes: [1, 2],
+        toolCount: 1,
+        thinkingCount: 1,
+        hasLaterSubstantiveBlock: false,
+      },
+    ]);
+
+    // Group 1 (with whitespace-only text inside) -> Stage prose -> Group 2 -> Final report.
+    const stagedBlocks: ContentBlock[] = [
+      { type: 'thinking', thinking: 't1' },
+      { type: 'toolCall', id: 's1', name: 'grep', arguments: { pattern: 'foo' } },
+      { type: 'text', text: '  \n\t  ' },
+      { type: 'toolResult', toolCallId: 's1', content: 'm1' },
+      { type: 'toolCall', id: 's2', name: 'read', arguments: { path: 'foo.ts' } },
+      { type: 'toolResult', toolCallId: 's2', content: 'm2' },
+      { type: 'text', text: '阶段进展说明' },
+      { type: 'toolCall', id: 's3', name: 'edit', arguments: { path: 'foo.ts' } },
+      { type: 'toolResult', toolCallId: 's3', content: 'edited' },
+      { type: 'toolCall', id: 's4', name: 'bash', arguments: { command: 'npm test' } },
+      { type: 'toolResult', toolCallId: 's4', content: 'pass' },
+      { type: 'text', text: '最终总结' },
+    ];
+    expect(buildContentTimeline(stagedBlocks, buildPairedToolEntries(stagedBlocks))).toEqual([
+      {
+        kind: 'process-group',
+        startIndex: 0,
+        endIndex: 4,
+        stepIndexes: [0, 1, 4],
+        toolCount: 2,
+        thinkingCount: 1,
+        hasLaterSubstantiveBlock: true,
+      },
+      { kind: 'block', blockIndex: 6 },
+      {
+        kind: 'process-group',
+        startIndex: 7,
+        endIndex: 9,
+        stepIndexes: [7, 9],
+        toolCount: 2,
+        thinkingCount: 0,
+        hasLaterSubstantiveBlock: true,
+      },
+      { kind: 'block', blockIndex: 11 },
+    ]);
   });
 });

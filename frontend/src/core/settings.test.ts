@@ -67,6 +67,7 @@ describe('settings storage and migration', () => {
       mathRenderEnabled: true,
       graphMarkdownRender: true,
       graphVisualHtmlRender: true,
+      codeWordWrap: true,
       defaultTopicMode: 'chat',
       lastProviderId: '',
       lastModelId: '',
@@ -362,5 +363,28 @@ describe('settings storage and migration', () => {
     expect(legacy).not.toBeNull();
     expect('graphMarkdownRender' in (legacy as Record<string, unknown>)).toBe(false);
     expect('graphVisualHtmlRender' in (legacy as Record<string, unknown>)).toBe(false);
+  });
+
+  it('defaults codeWordWrap to true, preserves explicit false, and excludes it from legacy import', () => {
+    expect(defaultSettings().codeWordWrap).toBe(true);
+    expect(normalizeSettings({ codeWordWrap: false }).codeWordWrap).toBe(false);
+    expect(normalizeSettings({ codeWordWrap: 'no' }).codeWordWrap).toBe(true);
+    expect(normalizeServerPreferences({}).codeWordWrap).toBe(true);
+    expect(normalizeServerPreferences({ codeWordWrap: false }).codeWordWrap).toBe(false);
+
+    const storeMap = new Map<string, string>([
+      ['llmstudio.settings.v2', JSON.stringify({ themeMode: 'dark', codeWordWrap: false })],
+    ]);
+    const storage: Storage = {
+      length: 1,
+      clear: () => storeMap.clear(),
+      key: () => null,
+      removeItem: (k) => { storeMap.delete(k); },
+      getItem: (k) => storeMap.get(k) ?? null,
+      setItem: (k, v) => { storeMap.set(k, v); },
+    };
+    const legacy = readLegacyPreferences(storage);
+    expect(legacy).not.toBeNull();
+    expect('codeWordWrap' in (legacy as Record<string, unknown>)).toBe(false);
   });
 });

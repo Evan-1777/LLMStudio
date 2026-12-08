@@ -39,6 +39,8 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 
 	sse := httpapi.NewSSEWriter(w)
 	sse.Start()
+	stop := sse.StartHeartbeat(r.Context(), httpapi.DefaultSSEHeartbeatInterval)
+	defer stop()
 	_ = prepared.Stream(r.Context(), sse.WriteEvent)
 }
 
@@ -55,7 +57,19 @@ func (s *Server) handleAttachRunStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sse := httpapi.NewSSEWriter(w)
-		attached, _ := s.cfg.ChatEngine.SubscribeLocalRun(r.Context(), id, sse.Start, sse.WriteEvent)
+		var stop func()
+		defer func() {
+			if stop != nil {
+				stop()
+			}
+		}()
+		onReady := func() {
+			sse.Start()
+			if stop == nil {
+				stop = sse.StartHeartbeat(r.Context(), httpapi.DefaultSSEHeartbeatInterval)
+			}
+		}
+		attached, _ := s.cfg.ChatEngine.SubscribeLocalRun(r.Context(), id, onReady, sse.WriteEvent)
 		if !attached {
 			w.WriteHeader(http.StatusNoContent)
 		}
@@ -168,7 +182,7 @@ func (s *Server) handleChatExecuteTools(w http.ResponseWriter, r *http.Request) 
 	}
 	in.ConversationID = r.PathValue("id")
 
-	httpapi.StreamSSEToolEvents(w, in.ConversationID, writeDesktopError, func(emit func(domain.StreamEvent) error) error {
-		return s.cfg.ChatEngine.ExecuteTools(r.Context(), scope, in, emit)
+	httpapi.StreamSSEToolEvents(r.Context(), w, in.ConversationID, writeDesktopError, func(onReady func(), emit func(domain.StreamEvent) error) error {
+		return s.cfg.ChatEngine.ExecuteToolsWithReady(r.Context(), scope, in, onReady, emit)
 	})
 }

@@ -610,11 +610,16 @@ func (e *DesktopChatEngine) Compact(ctx context.Context, scope plugin.ExecutionS
 
 // ExecuteTools runs conversation-scoped MCP tools via the composite dual-domain runtime.
 func (e *DesktopChatEngine) ExecuteTools(ctx context.Context, scope plugin.ExecutionScope, in service.ExecuteToolsInput, emit func(domain.StreamEvent) error) error {
+	return e.ExecuteToolsWithReady(ctx, scope, in, nil, emit)
+}
+
+// ExecuteToolsWithReady runs ExecuteTools and notifies onReady once preflight checks pass.
+func (e *DesktopChatEngine) ExecuteToolsWithReady(ctx context.Context, scope plugin.ExecutionScope, in service.ExecuteToolsInput, onReady func(), emit func(domain.StreamEvent) error) error {
 	svc, err := e.serviceForScope(scope)
 	if err != nil {
 		return err
 	}
-	return svc.ExecuteTools(ctx, in, emit)
+	return svc.ExecuteToolsWithReady(ctx, in, onReady, emit)
 }
 
 // SubscribeLocalRun attaches to an active local background Agent run.

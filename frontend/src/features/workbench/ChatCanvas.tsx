@@ -23,6 +23,7 @@ import { CollapseStateProvider } from '../../rendering/CollapsibleBlock';
 import { ContentRenderer } from '../../rendering/ContentRenderer';
 import { formatCompactTokens, parseCompactionMeta } from './contextUsage';
 import { MessageSideRefBadge } from './MessageSideRefBadge';
+import { resolveActivePathSideRefs } from './conversationGraph';
 import { MessageActions } from '../chat/MessageActions';
 import { MessageEditor } from './MessageEditor';
 import {
@@ -342,6 +343,10 @@ export function ChatCanvas({
   const isBusy = savingEdit || state.runState === 'loading' || state.runState === 'streaming';
 
   const visibleMessages = useMemo(() => streamingChatMessages(state, activeMessages), [state, activeMessages]);
+  const activeSideRefsById = useMemo(
+    () => resolveActivePathSideRefs(allMessages, visibleMessages),
+    [allMessages, visibleMessages],
+  );
 
   useEffect(() => {
     if (!jumpTarget) return;
@@ -622,6 +627,8 @@ export function ChatCanvas({
                         <MessageSideRefBadge
                           message={msg}
                           allMessages={allMessages}
+                          activePathMessages={visibleMessages}
+                          resolvedMaterials={activeSideRefsById.get(msg.id)}
                           align="start"
                           disabled={isBusy || !graphReady}
                           onOpenGraphNode={onOpenGraphNode}
@@ -672,6 +679,8 @@ export function ChatCanvas({
                           <MessageSideRefBadge
                             message={msg}
                             allMessages={allMessages}
+                            activePathMessages={visibleMessages}
+                            resolvedMaterials={activeSideRefsById.get(msg.id)}
                             align="end"
                             disabled={isBusy || !graphReady}
                             onOpenGraphNode={onOpenGraphNode}
@@ -745,6 +754,8 @@ export function ChatCanvas({
                     <MessageSideRefBadge
                       message={msg}
                       allMessages={allMessages}
+                      activePathMessages={visibleMessages}
+                      resolvedMaterials={activeSideRefsById.get(msg.id)}
                       align="start"
                       disabled={isBusy || !graphReady}
                       onOpenGraphNode={onOpenGraphNode}

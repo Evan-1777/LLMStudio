@@ -25,14 +25,19 @@ import {
   computeAutoLayout,
   extractNodePreview,
   extractUserSummary,
+  indexMessages,
   normalizeRect,
+  pathTo,
   rectIntersectsNode,
+  resolveActivePathSideRefs,
   wouldCreateCycle,
   wouldCreateDependencyCycle,
   type GraphNode,
   type Point,
+  type ResolvedMessageSideRefs,
 } from './conversationGraph';
 import {
+  computeSideRefTargetPorts,
   curve,
   moveTo,
   nearestNotePort,
@@ -166,6 +171,8 @@ export function ConversationGraphView({
   const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null);
   const [deletingNodes, setDeletingNodes] = useState<GraphNode[] | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [hoveredSideEdgeKey, setHoveredSideEdgeKey] = useState<string | null>(null);
+  const [focusedSideEdgeKey, setFocusedSideEdgeKey] = useState<string | null>(null);
 
   const nodes = useMemo(() => computeAutoLayout(conversation, messages), [conversation, messages]);
   const validNodeIds = useMemo(() => new Set(nodes.map((node) => node.id)), [nodes]);
@@ -1051,13 +1058,13 @@ export function ConversationGraphView({
   }, [byId, noteEdges]);
 
   const renderedSideRefEdges = useMemo(() => {
-    const items: Array<{
+    const rawRefs: Array<{
       key: string;
-      targetId: string;
+      targetNode: GraphNode;
+      sourceNode: GraphNode;
       sourceId: string;
+      side: 'left' | 'right';
       scope: MessageSideRefScope;
-      d: string;
-      mid: Point;
     }> = [];
     for (const node of display) {
       const refs = node.message?.graphMeta?.sideRefs;
@@ -1065,22 +1072,92 @@ export function ConversationGraphView({
       for (const ref of refs) {
         const src = byId.get(ref.sourceMessageId);
         if (!src) continue;
-        const side = ref.side ?? 'left';
-        const scope: MessageSideRefScope = ref.scope === 'node' ? 'node' : 'branch';
-        const fromPt = scope === 'node' ? nodeSideOutPort(src) : port(src, 'out');
-        const toPt = sidePort(node, side);
-        const geom = sideRefCurve(fromPt, toPt, side);
-        items.push({
+        rawRefs.push({
           key: `${node.id}:${ref.sourceMessageId}`,
-          targetId: node.id,
+          targetNode: node,
+          sourceNode: src,
           sourceId: ref.sourceMessageId,
-          scope,
-          ...geom,
+          side: ref.side ?? 'left',
+          scope: ref.scope === 'node' ? 'node' : 'branch',
         });
       }
     }
-    return items;
-  }, [byId, display]);
+    if (!rawRefs.length) {
+      return [] as Array<{
+        key: string;
+        targetId: string;
+        sourceId: string;
+        scope: MessageSideRefScope;
+        d: string;
+        mid: Point;
+        addedNodeIds: string[];
+        dedupedNodeIds: string[];
+      }>;
+    }
+
+    const byMessageId = indexMessages(messages);
+    const activeResolved = resolveActivePathSideRefs(messages, activeMessages);
+    const branchCache = new Map<string, ResolvedMessageSideRefs | undefined>();
+    const resolveTargetMaterials = (targetId: string): ResolvedMessageSideRefs | undefined => {
+      if (activeResolved.has(targetId)) {
+        return activeResolved.get(targetId);
+      }
+      if (branchCache.has(targetId)) {
+        return branchCache.get(targetId);
+      }
+      const targetPath = pathTo(byMessageId, targetId);
+      const map = resolveActivePathSideRefs(messages, targetPath);
+      const resolved = map.get(targetId);
+      branchCache.set(targetId, resolved);
+      return resolved;
+    };
+
+    const targetPorts = computeSideRefTargetPorts(rawRefs);
+    return rawRefs.map((entry) => {
+      const fromPt =
+        entry.scope === 'node' ? nodeSideOutPort(entry.sourceNode) : port(entry.sourceNode, 'out');
+      const toPt = targetPorts.get(entry.key) ?? sidePort(entry.targetNode, entry.side);
+      const geom = sideRefCurve(fromPt, toPt, entry.side);
+      const resolvedMsg = resolveTargetMaterials(entry.targetNode.id);
+      const branch = resolvedMsg?.branches.find((b) => b.ref.sourceMessageId === entry.sourceId);
+      return {
+        key: entry.key,
+        targetId: entry.targetNode.id,
+        sourceId: entry.sourceId,
+        scope: entry.scope,
+        ...geom,
+        addedNodeIds: branch ? branch.addedMessages.map((m) => m.id) : [],
+        dedupedNodeIds: branch ? branch.dedupedMessages.map((m) => m.id) : [],
+      };
+    });
+  }, [activeMessages, byId, display, messages]);
+
+  const activeSideEdgeKey = useMemo(() => {
+    const candidate = hoveredSideEdgeKey ?? focusedSideEdgeKey;
+    if (!candidate) return null;
+    return renderedSideRefEdges.some((edge) => edge.key === candidate) ? candidate : null;
+  }, [focusedSideEdgeKey, hoveredSideEdgeKey, renderedSideRefEdges]);
+
+  const { highlightedAddedNodeIds, highlightedDedupedNodeIds } = useMemo(() => {
+    const added = new Set<string>();
+    const deduped = new Set<string>();
+    if (!activeSideEdgeKey) {
+      return { highlightedAddedNodeIds: added, highlightedDedupedNodeIds: deduped };
+    }
+    const edge = renderedSideRefEdges.find((item) => item.key === activeSideEdgeKey);
+    if (!edge) {
+      return { highlightedAddedNodeIds: added, highlightedDedupedNodeIds: deduped };
+    }
+    for (const id of edge.addedNodeIds) added.add(id);
+    for (const id of edge.dedupedNodeIds) deduped.add(id);
+    return { highlightedAddedNodeIds: added, highlightedDedupedNodeIds: deduped };
+  }, [activeSideEdgeKey, renderedSideRefEdges]);
+
+  const isRelatedEdgeControl = (relatedTarget: EventTarget | null, key: string): boolean => {
+    if (!(relatedTarget instanceof Element)) return false;
+    const match = relatedTarget.closest('[data-sideref-key]');
+    return match?.getAttribute('data-sideref-key') === key;
+  };
 
   const marqueeBox = marquee ? normalizeRect(marquee.start, marquee.current) : null;
 
@@ -1159,7 +1236,9 @@ export function ConversationGraphView({
           start(event, { kind: 'pan' });
           return;
         }
-        if (event.target !== event.currentTarget) return;
+        const targetEl = event.target instanceof Element ? event.target : null;
+        const isStageSurface = event.target === event.currentTarget || Boolean(targetEl?.closest('.cg-edge-hit'));
+        if (!isStageSurface) return;
         if (event.button === 0 && (selectMode || event.shiftKey)) {
           start(event, { kind: 'marquee', additive: event.shiftKey && effectiveSelectedIds.size > 0 });
         } else {
@@ -1195,8 +1274,8 @@ export function ConversationGraphView({
       }}
     >
       <div className="cg-world" style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')' }}>
-        <svg className="cg-edges" aria-hidden="true" width="1" height="1">
-          <defs>
+        <svg className="cg-edges" width="1" height="1">
+          <defs aria-hidden="true">
             {[
               ['', 'cg-marker'],
               ['-active', 'cg-marker cg-marker--active'],
@@ -1210,23 +1289,59 @@ export function ConversationGraphView({
           </defs>
           {display.map(renderEdge)}
           {renderedNoteEdges.map((edge) => (
-            <g key={'note-' + edge.id} className="cg-edge cg-edge--note" data-note-edge={edge.id}>
+            <g key={'note-' + edge.id} className="cg-edge cg-edge--note" data-note-edge={edge.id} aria-hidden="true">
               <path d={edge.d} />
             </g>
           ))}
-          {renderedSideRefEdges.map((edge) => (
-            <g
-              key={'side-' + edge.key}
-              className={'cg-edge ' + (edge.scope === 'node' ? 'cg-edge--sideref-node' : 'cg-edge--sideref')}
-              data-sideref-edge={edge.key}
-              data-sideref-scope={edge.scope}
-            >
-              <path
-                d={edge.d}
-                markerEnd={'url(#' + marker + (edge.scope === 'node' ? '-sideref-node' : '-sideref') + ')'}
-              />
-            </g>
-          ))}
+          {renderedSideRefEdges.map((edge) => {
+            const isActiveEdge = activeSideEdgeKey === edge.key;
+            const addedCount = edge.addedNodeIds.length;
+            const dedupedCount = edge.dedupedNodeIds.length;
+            const edgeLabel = `${edge.scope === 'node' ? '单节点侧边连接' : '分支侧边连接'}（新增注入 ${addedCount}，上文已去重 ${dedupedCount}）`;
+            return (
+              <g
+                key={'side-' + edge.key}
+                className={[
+                  'cg-edge',
+                  edge.scope === 'node' ? 'cg-edge--sideref-node' : 'cg-edge--sideref',
+                  isActiveEdge ? 'cg-edge--sideref-active' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                data-sideref-edge={edge.key}
+                data-sideref-scope={edge.scope}
+              >
+                <path
+                  aria-hidden="true"
+                  d={edge.d}
+                  markerEnd={'url(#' + marker + (edge.scope === 'node' ? '-sideref-node' : '-sideref') + ')'}
+                />
+                <path
+                  className="cg-edge-hit"
+                  d={edge.d}
+                  stroke="transparent"
+                  strokeWidth={14}
+                  pointerEvents="stroke"
+                  tabIndex={0}
+                  role="graphics-symbol"
+                  aria-label={edgeLabel}
+                  data-sideref-key={edge.key}
+                  onMouseEnter={() => setHoveredSideEdgeKey(edge.key)}
+                  onMouseLeave={(event) => {
+                    if (!isRelatedEdgeControl(event.relatedTarget, edge.key)) {
+                      setHoveredSideEdgeKey((cur) => (cur === edge.key ? null : cur));
+                    }
+                  }}
+                  onFocus={() => setFocusedSideEdgeKey(edge.key)}
+                  onBlur={(event) => {
+                    if (!isRelatedEdgeControl(event.relatedTarget, edge.key)) {
+                      setFocusedSideEdgeKey((cur) => (cur === edge.key ? null : cur));
+                    }
+                  }}
+                />
+              </g>
+            );
+          })}
           {renderDraftLink()}
         </svg>
 
@@ -1246,21 +1361,37 @@ export function ConversationGraphView({
           </button>
         ))}
 
-        {renderedSideRefEdges.map((edge) => (
-          <button
-            key={'detach-side-' + edge.key}
-            type="button"
-            className="cg-edge-detach"
-            style={{ left: edge.mid.x, top: edge.mid.y }}
-            aria-label={edge.scope === 'node' ? '断开单节点接入' : '断开侧边接入'}
-            title={edge.scope === 'node' ? '断开单节点接入' : '断开侧边接入'}
-            disabled={busy}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => void mutate({ op: 'removeSideRef', messageId: edge.targetId, sourceMessageId: edge.sourceId })}
-          >
-            <Icon name="unlink" size={12} />
-          </button>
-        ))}
+        {renderedSideRefEdges.map((edge) => {
+          const isActiveEdge = activeSideEdgeKey === edge.key;
+          return (
+            <button
+              key={'detach-side-' + edge.key}
+              type="button"
+              className={'cg-edge-detach' + (isActiveEdge ? ' cg-edge-detach--active' : '')}
+              style={{ left: edge.mid.x, top: edge.mid.y }}
+              data-sideref-key={edge.key}
+              aria-label={edge.scope === 'node' ? '断开单节点接入' : '断开侧边接入'}
+              title={edge.scope === 'node' ? '断开单节点接入' : '断开侧边接入'}
+              disabled={busy}
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseEnter={() => setHoveredSideEdgeKey(edge.key)}
+              onMouseLeave={(event) => {
+                if (!isRelatedEdgeControl(event.relatedTarget, edge.key)) {
+                  setHoveredSideEdgeKey((cur) => (cur === edge.key ? null : cur));
+                }
+              }}
+              onFocus={() => setFocusedSideEdgeKey(edge.key)}
+              onBlur={(event) => {
+                if (!isRelatedEdgeControl(event.relatedTarget, edge.key)) {
+                  setFocusedSideEdgeKey((cur) => (cur === edge.key ? null : cur));
+                }
+              }}
+              onClick={() => void mutate({ op: 'removeSideRef', messageId: edge.targetId, sourceMessageId: edge.sourceId })}
+            >
+              <Icon name="unlink" size={12} />
+            </button>
+          );
+        })}
 
         {display.map((node) => {
           if (node.note) {
@@ -1380,12 +1511,20 @@ export function ConversationGraphView({
                 (b.type === 'compaction' || b.type === 'text') && typeof b.text === 'string').map((b) => b.text).join('\n\n')
             : '';
 
+          const sideHighlight = highlightedAddedNodeIds.has(node.id)
+            ? 'added'
+            : highlightedDedupedNodeIds.has(node.id)
+              ? 'deduped'
+              : null;
+
           const nodeClasses = [
             'cg-node',
             activeIds.has(node.id) && 'cg-node--path',
             activeId === node.id && 'cg-node--current',
             selected && 'cg-node--selected',
             expanded && 'cg-node--expanded',
+            sideHighlight === 'added' && 'cg-node--sideref-added',
+            sideHighlight === 'deduped' && 'cg-node--sideref-deduped',
             valid !== undefined && (valid ? 'cg-node--valid' : 'cg-node--invalid'),
           ].filter(Boolean).join(' ');
 
@@ -1397,6 +1536,7 @@ export function ConversationGraphView({
               data-kind={collapsed ? 'summary' : node.branch ? 'branch' : compact ? 'checkpoint' : msg?.role}
               data-selected={selected || undefined}
               data-expanded={expanded || undefined}
+              data-sideref-role={sideHighlight ?? undefined}
               className={nodeClasses}
               style={{
                 left: node.x,
@@ -1424,6 +1564,11 @@ export function ConversationGraphView({
                       {sideRefCount > 0 && (
                         <span className="cg-node__sideref-badge" aria-label={sideRefLabel}>
                           <Icon name={sideRefIcon} size={12} />{sideRefCount}
+                        </span>
+                      )}
+                      {sideHighlight && (
+                        <span className={`cg-node__sideref-role cg-node__sideref-role--${sideHighlight}`}>
+                          {sideHighlight === 'added' ? '新增注入' : '上文已去重'}
                         </span>
                       )}
                       {time && !Number.isNaN(time.getTime()) && (
@@ -1504,6 +1649,11 @@ export function ConversationGraphView({
                             <Icon name={sideRefIcon} size={11} />{sideRefCount}
                           </span>
                         )}
+                        {sideHighlight && (
+                          <span className={`cg-node__sideref-role cg-node__sideref-role--${sideHighlight}`}>
+                            {sideHighlight === 'added' ? '新增注入' : '上文已去重'}
+                          </span>
+                        )}
                       </>
                     ) : compact ? (
                       <><Icon name="compress" size={15} /><span>{title}</span></>
@@ -1521,8 +1671,13 @@ export function ConversationGraphView({
                         <span className="cg-node__preview">
                           {node.branch ? (node.parentId ? '话题内分支' : '独立上下文') : preview || (images ? '图片' : tools ? '工具调用' : status || '—')}
                         </span>
-                        {(images > 0 || tools > 0 || thinking || status || sideRefCount > 0) && (
+                        {(images > 0 || tools > 0 || thinking || status || sideRefCount > 0 || sideHighlight !== null) && (
                           <span className="cg-node__meta">
+                            {sideHighlight && (
+                              <span className={`cg-node__sideref-role cg-node__sideref-role--${sideHighlight}`}>
+                                {sideHighlight === 'added' ? '新增注入' : '上文已去重'}
+                              </span>
+                            )}
                             {sideRefCount > 0 && (
                               <span className="cg-node__sideref-badge" aria-label={sideRefLabel}>
                                 <Icon name={sideRefIcon} size={12} />{sideRefCount}

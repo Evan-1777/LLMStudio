@@ -37,8 +37,10 @@ test.describe('Rendering, HTML Sandbox Isolation, and Responsive Navigation', ()
     await expect(page.getByRole('cell', { name: 'Safe' })).toBeVisible();
     await expect(page.getByText('export const safe = true;')).toBeVisible();
     await expect(page.getByText('<div id="sandbox-card">')).toBeVisible();
+    await expect(page.getByRole('button', { name: '自动换行' })).toHaveCount(2);
 
     await page.getByRole('button', { name: '预览 HTML' }).click();
+    await expect(page.getByRole('button', { name: '自动换行' })).toHaveCount(1);
 
     const iframe = page.locator('iframe[title="HTML 预览"]:not(.html-sandbox-frame--seamless)');
     await expect(iframe).toBeVisible();
@@ -69,6 +71,7 @@ test.describe('Rendering, HTML Sandbox Isolation, and Responsive Navigation', ()
     // Toggle source/preview and fullscreen modal.
     await page.getByRole('button', { name: '查看源码' }).click();
     await expect(page.getByText('<div id="sandbox-card">')).toBeVisible();
+    await expect(page.getByRole('button', { name: '自动换行' })).toHaveCount(2);
     await page.getByRole('button', { name: '预览 HTML' }).click();
     await page.getByRole('button', { name: '全屏预览' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -413,5 +416,64 @@ test.describe('Rendering, HTML Sandbox Isolation, and Responsive Navigation', ()
         expect(metrics.pageOverflow).toBe(false);
       }
     }
+  });
+
+  test('wraps unbroken code cleanly at 375px with per-card toggle and keeps Agent HTML interactive before trailing tool', async ({
+    appUrl,
+    upstream,
+    page,
+  }) => {
+    await seedMockProviderViaApi(appUrl, upstream.url);
+    await connectWithToken(page, appUrl);
+
+    // Confirm global codeWordWrap default ON and enable read tool for Agent mode.
+    await page.getByRole('link', { name: '设置' }).click();
+    await page.getByRole('button', { name: '外观与显示' }).click();
+    const wrapSwitch = page.getByRole('switch', { name: '代码块自动换行' });
+    await expect(wrapSwitch).toBeChecked();
+    await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    await page.getByRole('switch', { name: '读取文件' }).click();
+    await page.getByRole('button', { name: '返回工作台' }).click();
+
+    await page.getByRole('button', { name: '选择模型' }).click();
+    await page.getByRole('option', { name: /Mock Chat/ }).click();
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    const composer = page.getByLabel('消息输入框');
+    await composer.fill('[LONG_UNBROKEN_CODE]');
+    await page.getByRole('button', { name: '发送消息' }).click();
+
+    const codePre = page.locator('.code-pre').first();
+    await expect(codePre).toBeVisible();
+    await expect(codePre).toHaveClass(/code-pre--wrap/);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      const overflow = await page.evaluate(() => ({
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        bubbleOverflow:
+          (document.querySelector('.code-card') as HTMLElement | null)?.getBoundingClientRect().right ?? 0,
+        vw: window.innerWidth,
+      }));
+      expect(overflow.pageOverflow).toBe(false);
+      expect(overflow.bubbleOverflow).toBeLessThanOrEqual(overflow.vw + 1);
+    }
+
+    const wrapBtn = page.getByRole('button', { name: '自动换行' }).first();
+    await expect(wrapBtn).toHaveAttribute('aria-pressed', 'true');
+    await wrapBtn.click();
+    await expect(wrapBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(codePre).not.toHaveClass(/code-pre--wrap/);
+
+    // Verify Agent reply emits interactive HTML before trailing read tool without burying it.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: '新建话题' }).click();
+    await page.getByRole('radio', { name: 'Agent', exact: true }).click();
+    await composer.fill('[REPORT_HTML_THEN_TOOL]');
+    await page.getByRole('button', { name: '发送消息' }).click();
+    await expect(page.getByText(/收尾读取完成: /)).toBeVisible();
+    await expect(page.getByRole('heading', { name: '交付汇总报告' })).toBeVisible();
+    const reportFrame = page.locator('iframe.html-sandbox-frame--seamless').first();
+    await expect(reportFrame).toBeVisible();
+    await expect(page.getByRole('button', { name: /read.*note\.txt/ })).toBeVisible();
   });
 });

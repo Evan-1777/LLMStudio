@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AgentSettings } from '../../core/types';
@@ -24,6 +24,7 @@ it('persists the default new-topic mode from the workbench section', async () =>
     availableTools: ['read'],
     injectAgentMd: true,
     markdownVisualRender: false,
+    commandTimeoutSeconds: 120,
     skills: [],
   });
   mocked.updatePreferences.mockResolvedValue({ ok: true });
@@ -41,6 +42,7 @@ it('opens native picker only for local settings and drops results from the previ
     availableTools: ['read', 'skill'],
     injectAgentMd: true,
     markdownVisualRender: false,
+    commandTimeoutSeconds: 120,
     skills: [],
   };
   const cloud: AgentSettings = {
@@ -49,6 +51,7 @@ it('opens native picker only for local settings and drops results from the previ
     availableTools: ['read', 'skill', 'schedule'],
     injectAgentMd: false,
     markdownVisualRender: true,
+    commandTimeoutSeconds: 120,
     skills: [{ name: 'deploy-check', description: 'Verify deployment', path: '.agent/skills/deploy-check/SKILL.md' }],
   };
   mocked.getAgentSettings.mockImplementation((scope) => Promise.resolve(scope === 'local' ? local : cloud));
@@ -100,6 +103,7 @@ it('toggles injectAgentMd, markdownVisualRender, skill tool and rolls back on fa
     availableTools: ['read', 'skill'],
     injectAgentMd: true,
     markdownVisualRender: false,
+    commandTimeoutSeconds: 120,
     skills: [],
   };
   mocked.getAgentSettings.mockResolvedValue(base);
@@ -128,4 +132,106 @@ it('toggles injectAgentMd, markdownVisualRender, skill tool and rolls back on fa
   await user.click(screen.getByRole('switch', { name: '调用技能' }));
   expect(mocked.updateAgentSettings).toHaveBeenLastCalledWith({ allowedTools: ['read', 'skill'] }, 'cloud', expect.any(AbortSignal));
   expect(screen.getByRole('switch', { name: '调用技能' })).toBeChecked();
+});
+
+it('configures independent local/cloud command timeouts, validates custom input, serializes rapid clicks, and flushes valid draft on unmount', async () => {
+  const user = userEvent.setup();
+  let localState: AgentSettings = {
+    directory: { path: 'C:/local', status: 'ready' },
+    allowedTools: ['bash'],
+    availableTools: ['bash'],
+    injectAgentMd: true,
+    markdownVisualRender: false,
+    commandTimeoutSeconds: 120,
+    skills: [],
+  };
+  let cloudState: AgentSettings = {
+    directory: { path: '.', status: 'ready' },
+    allowedTools: ['bash'],
+    availableTools: ['bash'],
+    injectAgentMd: true,
+    markdownVisualRender: false,
+    commandTimeoutSeconds: 300,
+    skills: [],
+  };
+
+  mocked.getAgentSettings.mockImplementation((scope) =>
+    Promise.resolve(scope === 'local' ? { ...localState } : { ...cloudState }),
+  );
+
+  let holdFirstResolve!: (next: AgentSettings) => void;
+  let holdFirst = true;
+  mocked.updateAgentSettings.mockImplementation((patch, scope) => {
+    const target = scope === 'local' ? localState : cloudState;
+    const updated: AgentSettings = { ...target, ...patch };
+    if (scope === 'local') localState = updated;
+    else cloudState = updated;
+    if (holdFirst) {
+      holdFirst = false;
+      return new Promise<AgentSettings>((resolve) => {
+        holdFirstResolve = resolve;
+      });
+    }
+    return Promise.resolve(updated);
+  });
+
+  const { unmount } = render(<AgentPage />);
+  expect(await screen.findByTestId('agent-timeout-badge')).toHaveTextContent('120 秒');
+  expect(screen.getByRole('button', { name: '120 秒' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Rapid clicks while first PATCH is in flight must serialize cleanly without dropping either update.
+  await user.click(screen.getByRole('button', { name: '600 秒' }));
+  await user.click(screen.getByRole('button', { name: '不限时' }));
+  expect(mocked.updateAgentSettings).toHaveBeenCalledTimes(1);
+  expect(mocked.updateAgentSettings).toHaveBeenCalledWith({ commandTimeoutSeconds: 600 }, 'local', expect.any(AbortSignal));
+
+  await act(async () => {
+    holdFirstResolve({ ...localState, commandTimeoutSeconds: 600 });
+  });
+  await waitFor(() => {
+    expect(mocked.updateAgentSettings).toHaveBeenCalledTimes(2);
+  });
+  expect(mocked.updateAgentSettings).toHaveBeenLastCalledWith({ commandTimeoutSeconds: 0 }, 'local', expect.any(AbortSignal));
+  expect(screen.getByTestId('agent-timeout-badge')).toHaveTextContent('不限时');
+  expect(screen.getByRole('button', { name: '不限时' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Invalid custom input shows alert and blocks PATCH; Enter commits valid number.
+  const customInput = screen.getByLabelText('自定义命令超时秒数');
+  await user.clear(customInput);
+  await user.type(customInput, '86401{Enter}');
+  expect(screen.getByRole('alert')).toHaveTextContent('0 到 86400');
+  expect(mocked.updateAgentSettings).toHaveBeenCalledTimes(2);
+
+  await user.clear(customInput);
+  await user.type(customInput, '-5');
+  await user.tab();
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(mocked.updateAgentSettings).toHaveBeenCalledTimes(2);
+
+  await user.clear(customInput);
+  await user.type(customInput, '240{Enter}');
+  await waitFor(() => {
+    expect(mocked.updateAgentSettings).toHaveBeenCalledTimes(3);
+  });
+  expect(mocked.updateAgentSettings).toHaveBeenLastCalledWith({ commandTimeoutSeconds: 240 }, 'local', expect.any(AbortSignal));
+  expect(screen.getByTestId('agent-timeout-badge')).toHaveTextContent('240 秒');
+
+  // Type valid draft 480 WITHOUT Enter/blur, then switch scope to cloud -> local unmount must flush 480!
+  await user.clear(customInput);
+  await user.type(customInput, '480');
+  await user.click(screen.getByRole('radio', { name: '网关' }));
+
+  await waitFor(() => {
+    expect(mocked.updateAgentSettings).toHaveBeenCalledWith({ commandTimeoutSeconds: 480 }, 'local', expect.any(AbortSignal));
+  });
+  expect(await screen.findByTestId('agent-timeout-badge')).toHaveTextContent('300 秒');
+
+  // Navigation unmount while cloud input holds uncommitted 900 flushes cloud draft cleanly.
+  const cloudInput = screen.getByLabelText('自定义命令超时秒数');
+  await user.clear(cloudInput);
+  await user.type(cloudInput, '900');
+  unmount();
+  await waitFor(() => {
+    expect(mocked.updateAgentSettings).toHaveBeenCalledWith({ commandTimeoutSeconds: 900 }, 'cloud', expect.any(AbortSignal));
+  });
 });

@@ -487,6 +487,17 @@ export function AppearancePage() {
             </div>
 
             <div className="st-row--inline">
+              <span className="st-row__label--plain">代码块自动换行</span>
+              <Switch
+                checked={settings.codeWordWrap}
+                label="代码块自动换行"
+                onCheckedChange={(codeWordWrap) =>
+                  void updatePreferences({ codeWordWrap })
+                }
+              />
+            </div>
+
+            <div className="st-row--inline">
               <span className="st-row__label--plain">思考完成后自动折叠</span>
               <Switch
                 checked={settings.autoCollapseThinkingOnComplete}

@@ -10,7 +10,7 @@ import {
   type StreamingDraft,
 } from '../chat/chatReducer';
 import type { PendingAttachment } from './attachments';
-import { resolveSideRefMaterials } from './conversationGraph';
+import { resolveActivePathSideRefs, type ResolvedMessageSideRefs } from './conversationGraph';
 
 export type ContextUsageSource = 'reported' | 'hybrid' | 'estimated';
 
@@ -173,14 +173,11 @@ export function formatCompactTokens(n: number): string {
   return `${val}M`;
 }
 
-function estimateMessageSideRefTokens(
-  pool: readonly Message[],
-  msg: Message,
+function estimateResolvedSideRefTokens(
+  resolved: ResolvedMessageSideRefs | undefined,
 ): number {
-  if (!msg.graphMeta?.sideRefs?.length) return 0;
-  const { text } = resolveSideRefMaterials(pool, msg);
-  if (!text) return 0;
-  return 4 + estimateTextTokens(text);
+  if (!resolved?.text) return 0;
+  return 4 + estimateTextTokens(resolved.text);
 }
 
 export function computeContextUsage({
@@ -264,6 +261,7 @@ export function computeContextUsage({
     }
   }
 
+  const activeSideRefs = resolveActivePathSideRefs(sideRefPool, activeVisible);
   let usedTokens: number;
   let source: ContextUsageSource;
   if (anchorIdx >= 0) {
@@ -274,14 +272,13 @@ export function computeContextUsage({
         : u.inputTokens + u.outputTokens > 0
           ? u.inputTokens + u.outputTokens
           : u.totalTokens;
-    let trailingTokens = estimateMessageSideRefTokens(
-      sideRefPool,
-      activeVisible[anchorIdx],
+    let trailingTokens = estimateResolvedSideRefTokens(
+      activeSideRefs.get(activeVisible[anchorIdx].id),
     );
     for (let i = anchorIdx + 1; i < activeVisible.length; i++) {
       trailingTokens +=
         estimateMessageTokens(activeVisible[i]) +
-        estimateMessageSideRefTokens(sideRefPool, activeVisible[i]);
+        estimateResolvedSideRefTokens(activeSideRefs.get(activeVisible[i].id));
     }
     usedTokens = anchorTokens + trailingTokens + draftTokens;
     source =
@@ -298,7 +295,7 @@ export function computeContextUsage({
     for (const msg of activeVisible) {
       historyTokens +=
         estimateMessageTokens(msg) +
-        estimateMessageSideRefTokens(sideRefPool, msg);
+        estimateResolvedSideRefTokens(activeSideRefs.get(msg.id));
     }
     usedTokens = sysTokens + historyTokens + draftTokens;
     source = 'estimated';

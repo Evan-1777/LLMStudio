@@ -375,5 +375,97 @@ describe('contextUsage', () => {
     });
     expect(estWith.source).toBe('estimated');
     expect(estWith.usedTokens).toBeGreaterThan(estWithout.usedTokens);
+
+    // Multi-anchor shared branch deduplication + compaction boundary:
+    // M1 attaches branch B; downstream M2 attaches C extending B; M1 + M2 together equal M2-delta only.
+    const u0: Message = { ...msg('u0', 'user', 'pre-compact q0'), parentId: '' };
+    const a0: Message = { ...msg('a0', 'assistant', 'pre-compact a0'), parentId: 'u0' };
+    const uB: Message = { ...msg('uB', 'user', 'branch B q'), parentId: 'u0' };
+    const sharedBranchText =
+      '这是一段已经在分支 B 中出现过、不应在下游 M2 重复计费的长参考文本内容。'.repeat(6);
+    const aB: Message = {
+      ...msg('aB', 'assistant', sharedBranchText),
+      parentId: 'uB',
+    };
+    const uC: Message = { ...msg('uC', 'user', 'branch C delta q'), parentId: 'aB' };
+    const aC: Message = { ...msg('aC', 'assistant', '仅分支 C 新增的短结论。'), parentId: 'uC' };
+    const cmp: Message = {
+      id: 'cmp-active',
+      conversationId: 'c1',
+      parentId: 'a0',
+      role: 'compaction',
+      blocks: [{ type: 'compaction', text: 'compact summary' }],
+      createdAt: '2026-11-19T10:00:00Z',
+    };
+    const m1Anchor: Message = {
+      ...msg('m1', 'assistant', 'anchor after compaction', {
+        inputTokens: 900,
+        outputTokens: 100,
+        totalTokens: 1000,
+        contextTokens: 1000,
+      }),
+      parentId: 'cmp-active',
+      graphMeta: { sideRefs: [{ sourceMessageId: 'aB', side: 'left' }] },
+    };
+    const m2FullC: Message = {
+      ...msg('m2', 'user', 'follow-up'),
+      parentId: 'm1',
+      graphMeta: { sideRefs: [{ sourceMessageId: 'aC', side: 'left' }] },
+    };
+    const m2DeltaOnly: Message = {
+      ...msg('m2', 'user', 'follow-up'),
+      parentId: 'm1',
+      graphMeta: { sideRefs: [{ sourceMessageId: 'aC', side: 'left', scope: 'node' }] },
+    };
+    const preAnchorU: Message = {
+      ...msg('preU', 'user', 'before anchor in window'),
+      parentId: 'cmp-active',
+      graphMeta: { sideRefs: [{ sourceMessageId: 'aB', side: 'left' }] },
+    };
+    const anchorAfterPreU: Message = {
+      ...msg('aPost', 'assistant', 'anchor', {
+        inputTokens: 900,
+        outputTokens: 100,
+        totalTokens: 1000,
+        contextTokens: 1000,
+      }),
+      parentId: 'preU',
+    };
+    const poolMulti = [u0, a0, uB, aB, uC, aC, cmp, preAnchorU, anchorAfterPreU, m2FullC];
+    // preAnchorU (< anchorIdx) attaches B, m2FullC (> anchorIdx) attaches C:
+    // trailingTokens must only add C's delta node (aC), and must NOT double-charge preAnchorU.
+    const dedupedHybrid = computeContextUsage({
+      messages: [u0, a0, cmp, preAnchorU, anchorAfterPreU, m2FullC],
+      allMessages: poolMulti,
+      draft: '',
+      attachments: [],
+      contextWindow: 10000,
+    });
+    const deltaBaseline = computeContextUsage({
+      messages: [u0, a0, cmp, preAnchorU, anchorAfterPreU, m2DeltaOnly],
+      allMessages: [u0, a0, cmp, preAnchorU, anchorAfterPreU, uB, aB, uC, aC, m2DeltaOnly],
+      draft: '',
+      attachments: [],
+      contextWindow: 10000,
+    });
+    expect(dedupedHybrid.usedTokens).toBe(deltaBaseline.usedTokens);
+    // Also verify anchor itself carrying B prevents downstream M2 from charging B again.
+    const anchorDeduped = computeContextUsage({
+      messages: [u0, a0, cmp, m1Anchor, m2FullC],
+      allMessages: [u0, a0, cmp, m1Anchor, uB, aB, uC, aC, m2FullC],
+      draft: '',
+      attachments: [],
+      contextWindow: 10000,
+    });
+    const anchorOnly = computeContextUsage({
+      messages: [u0, a0, cmp, m1Anchor, msg('m2', 'user', 'follow-up')],
+      allMessages: [u0, a0, cmp, m1Anchor, uB, aB, uC, aC],
+      draft: '',
+      attachments: [],
+      contextWindow: 10000,
+    });
+    expect(anchorDeduped.usedTokens - anchorOnly.usedTokens).toBeLessThan(
+      estimateTextTokens(sharedBranchText),
+    );
   });
 });

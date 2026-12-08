@@ -659,11 +659,13 @@ test.describe('MCP End-to-End Integration', () => {
       await expect(firstToolStep).toHaveAttribute('aria-expanded', 'true');
       mockSrv.releaseRound();
       await expect(page.getByText('MCP Final Reply (count=2)', { exact: true })).toBeVisible();
-      const timeline = page.getByRole('button', { name: /思考与工具 · 3 次 · 完成/ });
-      await expect(timeline).toHaveAttribute('aria-expanded', 'false');
-      await expect(page.getByText('Checking the next step.')).toBeHidden();
-      await timeline.click();
+      const firstGroup = page.getByRole('button', { name: /工具调用 · 2 次 · 完成/ });
+      const secondGroup = page.getByRole('button', { name: /思考与工具 · 1 次 · 完成/ });
+      await expect(firstGroup).toHaveAttribute('aria-expanded', 'false');
+      await expect(secondGroup).toHaveAttribute('aria-expanded', 'false');
       await expect(page.getByText('Checking the next step.')).toBeVisible();
+      await firstGroup.click();
+      await secondGroup.click();
       const toolSteps = page.locator('.tool-step__summary');
       await expect(toolSteps).toHaveCount(3);
       await expect(toolSteps.nth(0)).toHaveAttribute('aria-expanded', 'true');
@@ -693,7 +695,9 @@ test.describe('MCP End-to-End Integration', () => {
       await expect(
         page.getByText('MCP Final Reply (count=2)', { exact: true }),
       ).toBeVisible();
-      await expect(timeline).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByText('Checking the next step.')).toBeVisible();
+      await expect(firstGroup).toHaveAttribute('aria-expanded', 'false');
+      await expect(secondGroup).toHaveAttribute('aria-expanded', 'false');
       await page.getByRole('button', { name: 'Token 用量' }).hover();
       await expect(page.getByRole('dialog', { name: 'Token 用量明细' })).toContainText('80');
       await page.keyboard.press('Escape');

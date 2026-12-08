@@ -60,19 +60,21 @@ type Directory struct {
 }
 
 type Settings struct {
-	Directory            Directory      `json:"directory"`
-	AllowedTools         []string       `json:"allowedTools"`
-	AvailableTools       []string       `json:"availableTools"`
-	InjectAgentMD        bool           `json:"injectAgentMd"`
-	MarkdownVisualRender bool           `json:"markdownVisualRender"`
-	Skills               []SkillSummary `json:"skills"`
+	Directory             Directory      `json:"directory"`
+	AllowedTools          []string       `json:"allowedTools"`
+	AvailableTools        []string       `json:"availableTools"`
+	InjectAgentMD         bool           `json:"injectAgentMd"`
+	MarkdownVisualRender  bool           `json:"markdownVisualRender"`
+	CommandTimeoutSeconds int            `json:"commandTimeoutSeconds"`
+	Skills                []SkillSummary `json:"skills"`
 }
 
 type SettingsPatch struct {
-	DefaultDirectory     *string   `json:"defaultDirectory"`
-	AllowedTools         *[]string `json:"allowedTools"`
-	InjectAgentMD        *bool     `json:"injectAgentMd"`
-	MarkdownVisualRender *bool     `json:"markdownVisualRender"`
+	DefaultDirectory      *string   `json:"defaultDirectory"`
+	AllowedTools          *[]string `json:"allowedTools"`
+	InjectAgentMD         *bool     `json:"injectAgentMd"`
+	MarkdownVisualRender  *bool     `json:"markdownVisualRender"`
+	CommandTimeoutSeconds *int      `json:"commandTimeoutSeconds"`
 }
 
 type DirectoryListing struct {
@@ -187,12 +189,13 @@ func (a *Runtime) Settings(ctx context.Context) (Settings, error) {
 		}
 	}
 	return Settings{
-		Directory:            dir,
-		AllowedTools:         policy.AllowedTools,
-		AvailableTools:       available,
-		InjectAgentMD:        policy.InjectAgentMD,
-		MarkdownVisualRender: policy.MarkdownVisualRender,
-		Skills:               skills,
+		Directory:             dir,
+		AllowedTools:          policy.AllowedTools,
+		AvailableTools:        available,
+		InjectAgentMD:         policy.InjectAgentMD,
+		MarkdownVisualRender:  policy.MarkdownVisualRender,
+		CommandTimeoutSeconds: policy.CommandTimeoutSeconds,
+		Skills:                skills,
 	}, nil
 }
 
@@ -216,11 +219,15 @@ func (a *Runtime) UpdateSettings(ctx context.Context, patch SettingsPatch) (Sett
 			seen[name] = true
 		}
 	}
+	if patch.CommandTimeoutSeconds != nil && (*patch.CommandTimeoutSeconds < 0 || *patch.CommandTimeoutSeconds > store.MaxCommandTimeoutSeconds) {
+		return Settings{}, domain.NewError(domain.ErrCodeInvalidArgument, "命令超时时间须在 0 到 86400 秒之间", nil)
+	}
 	if err := a.store.UpdateAgentSettings(ctx, store.AgentPolicyPatch{
-		DefaultDirectory:     patch.DefaultDirectory,
-		AllowedTools:         patch.AllowedTools,
-		InjectAgentMD:        patch.InjectAgentMD,
-		MarkdownVisualRender: patch.MarkdownVisualRender,
+		DefaultDirectory:      patch.DefaultDirectory,
+		AllowedTools:          patch.AllowedTools,
+		InjectAgentMD:         patch.InjectAgentMD,
+		MarkdownVisualRender:  patch.MarkdownVisualRender,
+		CommandTimeoutSeconds: patch.CommandTimeoutSeconds,
 	}); err != nil {
 		return Settings{}, err
 	}
@@ -401,7 +408,7 @@ func (a *Runtime) Execute(ctx context.Context, id, name string, args json.RawMes
 	}
 	switch name {
 	case "bash":
-		return runCommand(ctx, root, args)
+		return runCommandWithTimeout(ctx, root, args, policy.CommandTimeoutSeconds)
 	case "skill":
 		return runSkill(ctx, root, args)
 	case "schedule":

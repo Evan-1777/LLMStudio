@@ -35,7 +35,7 @@ func (h *PreferenceHandler) Get(w http.ResponseWriter, r *http.Request) {
 // a gateway that has not committed preferences yet, so a late import cannot
 // overwrite values another browser already saved.
 func (h *PreferenceHandler) ImportOnce(w http.ResponseWriter, r *http.Request) {
-	var input domain.Preferences
+	input := domain.DefaultPreferences()
 	if err := decodeJSONBody(r, &input); err != nil {
 		writeServiceError(w, err)
 		return

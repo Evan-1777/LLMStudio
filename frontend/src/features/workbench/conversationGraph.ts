@@ -82,8 +82,8 @@ function *ancestors<T extends { parentId?: string }>(byId: ReadonlyMap<string, T
   }
 }
 
-const indexMessages = (messages: readonly Message[]) => new Map(messages.map((message) => [message.id, message]));
-const pathTo = (byId: ReadonlyMap<string, Message>, leaf: string) => Array.from(ancestors(byId, leaf), ({ node }) => node).reverse();
+export const indexMessages = (messages: readonly Message[]) => new Map(messages.map((message) => [message.id, message]));
+export const pathTo = (byId: ReadonlyMap<string, Message>, leaf: string) => Array.from(ancestors(byId, leaf), ({ node }) => node).reverse();
 
 export function resolveActiveBranchMessages(conversation: Conversation | null, messages: Message[]): Message[] {
   const graph = conversation?.graphState;
@@ -164,15 +164,41 @@ export function extractSideRefMessageText(message: Message): string {
   return parts.join('\n\n');
 }
 
+const SIDE_REF_SEPARATOR = '\n\n---\n\n';
+
+function markMessageAncestors(
+  byId: ReadonlyMap<string, Message>,
+  mainAncestors: Set<string>,
+  message: Message,
+): void {
+  let curId = message.id || message.parentId || '';
+  let first = true;
+  while (curId && !mainAncestors.has(curId)) {
+    mainAncestors.add(curId);
+    const cur = byId.get(curId);
+    if (cur) {
+      curId = cur.parentId ?? '';
+    } else if (first && curId === message.id) {
+      curId = message.parentId ?? '';
+    } else {
+      break;
+    }
+    first = false;
+  }
+}
+
 export function resolveSideRefBranchMessages(
   allMessages: readonly Message[],
   targetMessage: Message,
   sourceMessageId: string,
+  mainAncestorsOverride?: ReadonlySet<string>,
 ): Message[] {
   const byId = indexMessages(allMessages);
-  const mainAncestors = new Set<string>();
-  for (const { id } of ancestors(byId, targetMessage.id)) {
-    mainAncestors.add(id);
+  let mainAncestors = mainAncestorsOverride;
+  if (!mainAncestors) {
+    const built = new Set<string>();
+    markMessageAncestors(byId, built, targetMessage);
+    mainAncestors = built;
   }
   const chain: Message[] = [];
   const walked = new Set<string>();
@@ -193,21 +219,36 @@ export interface ResolvedSideRefBranch {
   scope: MessageSideRefScope;
   sourceMessage?: Message;
   messages: Message[];
+  addedMessages: Message[];
+  dedupedMessages: Message[];
+  addedCount: number;
+  dedupedCount: number;
+  addedText: string;
   preview: string;
 }
 
-export function resolveSideRefMaterials(
+export interface ResolvedMessageSideRefs {
+  text: string;
+  branches: ResolvedSideRefBranch[];
+  totalAdded: number;
+  totalDeduped: number;
+}
+
+function resolveSideRefsForMessage(
   allMessages: readonly Message[],
+  byId: ReadonlyMap<string, Message>,
+  mainAncestors: ReadonlySet<string>,
+  seenMsg: Set<string>,
   targetMessage: Message,
-): { text: string; branches: ResolvedSideRefBranch[] } {
+): ResolvedMessageSideRefs {
   const refs = targetMessage.graphMeta?.sideRefs ?? [];
-  if (!refs.length) return { text: '', branches: [] };
-  const byId = indexMessages(allMessages);
-  const mainAncestors = new Set<string>();
-  for (const { id } of ancestors(byId, targetMessage.id)) mainAncestors.add(id);
-  const seenMsg = new Set<string>();
+  if (!refs.length) {
+    return { text: '', branches: [], totalAdded: 0, totalDeduped: 0 };
+  }
   const mergedParts: string[] = [];
   const branches: ResolvedSideRefBranch[] = [];
+  let totalAdded = 0;
+  let totalDeduped = 0;
   for (const ref of refs) {
     const scope: MessageSideRefScope = ref.scope === 'node' ? 'node' : 'branch';
     let messages: Message[];
@@ -218,29 +259,99 @@ export function resolveSideRefMaterials(
           ? [src]
           : [];
     } else {
-      messages = resolveSideRefBranchMessages(allMessages, targetMessage, ref.sourceMessageId);
+      messages = resolveSideRefBranchMessages(allMessages, targetMessage, ref.sourceMessageId, mainAncestors);
     }
     const branchParts: string[] = [];
+    const addedParts: string[] = [];
+    const addedMessages: Message[] = [];
+    const dedupedMessages: Message[] = [];
     for (const msg of messages) {
       const content = extractSideRefMessageText(msg);
       if (content) branchParts.push(content);
-      if (!seenMsg.has(msg.id)) {
+      if (seenMsg.has(msg.id)) {
+        dedupedMessages.push(msg);
+      } else {
         seenMsg.add(msg.id);
-        if (content) mergedParts.push(content);
+        addedMessages.push(msg);
+        if (content) {
+          addedParts.push(content);
+          mergedParts.push(content);
+        }
       }
     }
+    const addedCount = addedMessages.length;
+    const dedupedCount = dedupedMessages.length;
+    totalAdded += addedCount;
+    totalDeduped += dedupedCount;
     branches.push({
       ref,
       scope,
       sourceMessage: scope === 'node' ? messages[0] : undefined,
       messages,
-      preview: branchParts.join('\n\n'),
+      addedMessages,
+      dedupedMessages,
+      addedCount,
+      dedupedCount,
+      addedText: addedCount > 0 ? addedParts.join(SIDE_REF_SEPARATOR) : '',
+      preview: branchParts.join(SIDE_REF_SEPARATOR),
     });
   }
   const text = mergedParts.length
-    ? `<reference_materials>\n${mergedParts.join('\n\n')}\n</reference_materials>`
+    ? `<reference_materials>\n${mergedParts.join(SIDE_REF_SEPARATOR)}\n</reference_materials>`
     : '';
-  return { text, branches };
+  return { text, branches, totalAdded, totalDeduped };
+}
+
+export function resolveSideRefMaterials(
+  allMessages: readonly Message[],
+  targetMessage: Message,
+): ResolvedMessageSideRefs {
+  const refs = targetMessage.graphMeta?.sideRefs ?? [];
+  if (!refs.length) return { text: '', branches: [], totalAdded: 0, totalDeduped: 0 };
+  const byId = indexMessages(allMessages);
+  const mainAncestors = new Set<string>();
+  markMessageAncestors(byId, mainAncestors, targetMessage);
+  return resolveSideRefsForMessage(allMessages, byId, mainAncestors, new Set<string>(), targetMessage);
+}
+
+/**
+ * Resolves side references along an active chronological path in backend-isomorphic order.
+ * Splits at the latest compaction checkpoint so pre-compaction messages do not pollute
+ * the active prompt window deduplication set while main ancestors still bridge across compaction.
+ */
+export function resolveActivePathSideRefs(
+  allMessages: readonly Message[],
+  activePathMessages: readonly Message[],
+): Map<string, ResolvedMessageSideRefs> {
+  const result = new Map<string, ResolvedMessageSideRefs>();
+  if (!activePathMessages.length) return result;
+  const byId = indexMessages(allMessages);
+
+  const resolveSlice = (slice: readonly Message[]) => {
+    if (!slice.length) return;
+    let compactIdx = -1;
+    for (let i = slice.length - 1; i >= 0; i--) {
+      if (slice[i].role === 'compaction') {
+        compactIdx = i;
+        break;
+      }
+    }
+    if (compactIdx > 0) {
+      resolveSlice(slice.slice(0, compactIdx));
+    }
+    const windowSlice = compactIdx >= 0 ? slice.slice(compactIdx) : slice;
+    const mainAncestors = new Set<string>();
+    const seenMsg = new Set<string>();
+    for (const msg of windowSlice) {
+      markMessageAncestors(byId, mainAncestors, msg);
+      if (msg.graphMeta?.sideRefs?.length) {
+        result.set(msg.id, resolveSideRefsForMessage(allMessages, byId, mainAncestors, seenMsg, msg));
+      }
+    }
+  };
+
+  resolveSlice(activePathMessages);
+  return result;
 }
 
 export function extractNodePreview(message: Message): string {

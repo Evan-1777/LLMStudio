@@ -324,26 +324,128 @@ func TestExpandSideReferencesAndFourProtocols(t *testing.T) {
 		t.Fatalf("reference_materials polluted: %+v", captured)
 	}
 
-	// Compact must include side-ref in promptMessages and beforeTokens must account for side-ref on anchor a1.
+	// Compact must deduplicate side-ref already injected upstream at u1: attaching a2 again on a1
+	// must NOT re-inject a2 or inflate beforeTokens relative to the baseline without the duplicate ref.
+	beforeWithoutDup, err := svc.prepareCompactionUpstream(ctx, CompactConversationInput{ConversationID: conv.ID}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	_ = cs.ApplyGraphMutation(ctx, conv.ID, store.GraphMutationInput{Op: "addSideRef", MessageID: "a1", SourceMessageID: "a2", Side: "right"})
 	prepCompact, err := svc.prepareCompactionUpstream(ctx, CompactConversationInput{ConversationID: conv.ID}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prepCompact.plan.beforeTokens <= 100 {
-		t.Fatalf("expected beforeTokens > 100 when anchor a1 has sideRef, got %d", prepCompact.plan.beforeTokens)
+	if prepCompact.plan.beforeTokens != beforeWithoutDup.plan.beforeTokens {
+		t.Fatalf("expected duplicate downstream a1 sideRef not to inflate beforeTokens: baseline=%d, withDup=%d", beforeWithoutDup.plan.beforeTokens, prepCompact.plan.beforeTokens)
 	}
-	foundRefInCompact := false
+	refCountInCompact := 0
 	for _, m := range prepCompact.plan.promptMessages {
 		for _, b := range m.Blocks {
 			if containsString(b.Text, "side-assistant-insight") {
-				foundRefInCompact = true
+				refCountInCompact++
 			}
 		}
 	}
-	if !foundRefInCompact {
-		t.Fatalf("compaction promptMessages missing side-ref content: %+v", prepCompact.plan.promptMessages)
+	if refCountInCompact != 1 {
+		t.Fatalf("expected side-ref content exactly once in compaction promptMessages, got %d: %+v", refCountInCompact, prepCompact.plan.promptMessages)
 	}
+}
+
+func TestExpandSideReferencesGlobalDedupeAndCompaction(t *testing.T) {
+	t.Run("cross-anchor shared branch injects delta only and skips empty wrapper", func(t *testing.T) {
+		// Main: U1 -> M1 -> U2 -> M2 -> U3
+		// Shared branch B off U1: UB -> B1
+		// Extended branch C off B1: UC -> C1
+		// M1 refs B1; M2 refs C1 (should inject C1 only); U3 refs B1 again (fully covered, no wrapper)
+		all := []domain.Message{
+			{ID: "U1", ConversationID: "c1", Role: domain.RoleUser, Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "u1"}}},
+			{ID: "M1", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "m1"}},
+				GraphMeta: &domain.MessageGraphMeta{SideRefs: []domain.MessageSideRef{{SourceMessageID: "B1", Side: "left"}}}},
+			{ID: "U2", ConversationID: "c1", Role: domain.RoleUser, ParentID: "M1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "u2"}}},
+			{ID: "M2", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U2", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "m2"}},
+				GraphMeta: &domain.MessageGraphMeta{SideRefs: []domain.MessageSideRef{{SourceMessageID: "C1", Side: "left"}}}},
+			{ID: "U3", ConversationID: "c1", Role: domain.RoleUser, ParentID: "M2", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "u3"}},
+				GraphMeta: &domain.MessageGraphMeta{SideRefs: []domain.MessageSideRef{{SourceMessageID: "B1", Side: "right"}}}},
+			{ID: "UB", ConversationID: "c1", Role: domain.RoleUser, ParentID: "U1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "ub"}}},
+			{ID: "B1", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "UB", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "branch-b1"}}},
+			{ID: "UC", ConversationID: "c1", Role: domain.RoleUser, ParentID: "B1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "uc"}}},
+			{ID: "C1", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "UC", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "branch-c1"}}},
+		}
+		active := []domain.Message{all[0], all[1], all[2], all[3], all[4]}
+		expanded := expandSideReferences(all, active)
+		// Expected: U1, M1, <ref B1>, U2, M2, <ref C1>, U3 (no wrapper after U3)
+		if len(expanded) != 7 {
+			t.Fatalf("expected 7 messages, got %d: %+v", len(expanded), expanded)
+		}
+		if got := expanded[2].Blocks[0].Text; got != "<reference_materials>\nbranch-b1\n</reference_materials>" {
+			t.Fatalf("M1 ref mismatch: %q", got)
+		}
+		if got := expanded[5].Blocks[0].Text; got != "<reference_materials>\nbranch-c1\n</reference_materials>" {
+			t.Fatalf("M2 ref mismatch (must inject C1 only): %q", got)
+		}
+		if expanded[6].ID != "U3" {
+			t.Fatalf("expected trailing message U3 with no empty wrapper, got %+v", expanded[6])
+		}
+	})
+
+	t.Run("same-anchor multiple branches dedupe shared ancestor", func(t *testing.T) {
+		all := []domain.Message{
+			{ID: "U1", ConversationID: "c1", Role: domain.RoleUser, Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "u1"}}},
+			{ID: "A1", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "a1"}},
+				GraphMeta: &domain.MessageGraphMeta{SideRefs: []domain.MessageSideRef{
+					{SourceMessageID: "B1", Side: "left"},
+					{SourceMessageID: "B2", Side: "left"},
+					{SourceMessageID: "B1", Side: "right"},
+				}}},
+			{ID: "UB", ConversationID: "c1", Role: domain.RoleUser, ParentID: "U1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "ub"}}},
+			{ID: "S1", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "UB", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "shared-s1"}}},
+			{ID: "U1B", ConversationID: "c1", Role: domain.RoleUser, ParentID: "S1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "u1b"}}},
+			{ID: "B1", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U1B", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "only-b1"}}},
+			{ID: "U2B", ConversationID: "c1", Role: domain.RoleUser, ParentID: "S1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "u2b"}}},
+			{ID: "B2", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U2B", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "only-b2"}}},
+		}
+		expanded := expandSideReferences(all, []domain.Message{all[0], all[1]})
+		if len(expanded) != 3 {
+			t.Fatalf("expected 3 messages, got %d", len(expanded))
+		}
+		want := "<reference_materials>\nshared-s1\n\n---\n\nonly-b1\n\n---\n\nonly-b2\n</reference_materials>"
+		if got := expanded[2].Blocks[0].Text; got != want {
+			t.Fatalf("same-anchor dedupe mismatch:\ngot:  %q\nwant: %q", got, want)
+		}
+	})
+
+	t.Run("compaction stops pre-compaction branch walk at fork and preserves independent early branch", func(t *testing.T) {
+		all := []domain.Message{
+			// Pre-compaction main history
+			{ID: "U0", ConversationID: "c1", Role: domain.RoleUser, Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "pre-main-u0"}}},
+			{ID: "A0", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U0", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "pre-main-a0"}}},
+			// Independent early side branch (parentless, before compaction)
+			{ID: "U_IND", ConversationID: "c1", Role: domain.RoleUser, ParentID: "", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "ind-u"}}},
+			{ID: "A_IND", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U_IND", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "ind-early-a"}}},
+			// Research branch forked from pre-compaction A0
+			{ID: "U_RES", ConversationID: "c1", Role: domain.RoleUser, ParentID: "A0", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "res-u"}}},
+			{ID: "A_RES", ConversationID: "c1", Role: domain.RoleAssistant, ParentID: "U_RES", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "research-unique-a"}}},
+			// Compaction checkpoint and subsequent active turn
+			{ID: "C1", ConversationID: "c1", Role: domain.RoleCompaction, ParentID: "A0", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeCompaction, Text: "summary"}}},
+			{ID: "U1", ConversationID: "c1", Role: domain.RoleUser, ParentID: "C1", Blocks: []domain.ContentBlock{{Type: domain.BlockTypeText, Text: "post-u1"}},
+				GraphMeta: &domain.MessageGraphMeta{SideRefs: []domain.MessageSideRef{
+					{SourceMessageID: "A_RES", Side: "left"},
+					{SourceMessageID: "A_IND", Side: "right"},
+				}}},
+		}
+		active := projectModelHistory([]domain.Message{all[0], all[1], all[6], all[7]})
+		expanded := expandSideReferences(all, active)
+		if len(expanded) != 3 {
+			t.Fatalf("expected 3 messages (checkpoint, U1, ref), got %d", len(expanded))
+		}
+		got := expanded[2].Blocks[0].Text
+		if !containsString(got, "research-unique-a") || !containsString(got, "ind-early-a") {
+			t.Fatalf("missing expected side-ref contents: %q", got)
+		}
+		if containsString(got, "pre-main-a0") || containsString(got, "pre-main-u0") {
+			t.Fatalf("pre-compaction main history leaked into side-ref: %q", got)
+		}
+	})
 }
 
 func containsBytes(b []byte, sub string) bool {

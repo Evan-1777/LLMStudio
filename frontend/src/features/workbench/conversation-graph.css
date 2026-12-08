@@ -44,6 +44,22 @@
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
 }
+.cg-edge path.cg-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  stroke-dasharray: none;
+  pointer-events: stroke;
+  cursor: pointer;
+  outline: none;
+}
+.cg-edge.cg-edge--sideref-active path:not(.cg-edge-hit) {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.cg-edge.cg-edge--sideref-active path.cg-edge-hit:focus-visible {
+  stroke: color-mix(in srgb, var(--accent) 28%, transparent);
+}
 .cg-edge-draft--side-node {
   color: color-mix(in srgb, var(--accent) 52%, var(--text-tertiary));
   stroke-dasharray: 4 3;
@@ -76,6 +92,12 @@
     color var(--duration-fast) var(--ease-apple),
     border-color var(--duration-fast) var(--ease-apple),
     background-color var(--duration-fast) var(--ease-apple);
+}
+.cg-edge-detach--active {
+  opacity: 1;
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
 }
 .cg-edge-detach:hover,
 .cg-edge-detach:focus-visible {
@@ -186,6 +208,46 @@
   box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent), var(--shadow-md);
 }
 .cg-node.cg-node--invalid { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg), var(--shadow-sm); }
+
+.cg-node.cg-node--sideref-added {
+  border-style: solid;
+  border-width: 1.5px;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 58%, var(--bg-surface));
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md);
+}
+.cg-node.cg-node--sideref-deduped {
+  border-style: dashed;
+  border-width: 1.5px;
+  border-color: var(--border-strong);
+  background: var(--bg-surface-secondary);
+}
+.cg-node.cg-node--sideref-deduped .cg-node__preview {
+  color: var(--text-secondary);
+  opacity: 0.78;
+}
+.cg-node__sideref-role {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.cg-node__sideref-role--added {
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--bg-surface));
+}
+.cg-node__sideref-role--deduped {
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface);
+}
 
 /* Expanded mind-map card */
 .cg-node.cg-node--expanded {
@@ -346,7 +408,7 @@
   font-size: 12.5px;
   line-height: 17px;
 }
-.cg-node__meta { margin-top: auto; display: flex; gap: 6px; color: var(--text-secondary); font: 11px var(--font-mono); }
+.cg-node__meta { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-secondary); font: 11px var(--font-mono); }
 .cg-node__meta span { display: inline-flex; align-items: center; gap: 3px; }
 .cg-node__status { color: var(--danger); }
 .cg-node__actions {

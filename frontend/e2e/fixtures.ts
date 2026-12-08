@@ -600,6 +600,71 @@ async function startMockUpstream(): Promise<{
         return;
       }
 
+      if (prompt.includes('[LONG_UNBROKEN_CODE]')) {
+        const reply = [
+          '无空格超长代码演示：',
+          '',
+          '```bash',
+          'curl -fsSL https://example.com/v1/artifacts/releases/sha256_9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08/archive.tar.gz',
+          '```',
+        ].join('\n');
+        writeChunk({ choices: [{ delta: { content: reply } }] });
+        writeChunk({
+          choices: [{ delta: {}, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
+        });
+        res.write('data: [DONE]\n\n');
+        res.end();
+        return;
+      }
+
+      if (prompt.includes('[REPORT_HTML_THEN_TOOL]')) {
+        const messages = Array.isArray(body.messages) ? body.messages : [];
+        const last = messages.at(-1);
+        if (last?.role === 'tool') {
+          writeChunk({
+            choices: [
+              {
+                delta: { content: '收尾读取完成: ' + String(last.content) },
+                finish_reason: 'stop',
+              },
+            ],
+          });
+        } else {
+          writeChunk({
+            choices: [
+              {
+                delta: {
+                  content:
+                    '### 交付汇总报告\n\n<div id="e2e-agent-report-card" style="padding:10px;border:1px solid #007aff;border-radius:8px;">交互 HTML 交付卡片</div>\n\n',
+                },
+              },
+            ],
+          });
+          writeChunk({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: 'report-tail-read',
+                      function: {
+                        name: 'read',
+                        arguments: JSON.stringify({ path: 'note.txt' }),
+                      },
+                    },
+                  ],
+                },
+                finish_reason: 'tool_calls',
+              },
+            ],
+          });
+        }
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+
       const callSeq = control.lastChatBodies.length;
       writeChunk({
         choices: [{ delta: { reasoning_content: `Reasoning #${callSeq}` } }],

@@ -167,7 +167,12 @@ func (h *PluginHandler) ExecuteMCPTools(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if strings.Contains(r.Header.Get("Accept"), "text/event-stream") || r.URL.Query().Get("stream") == "true" {
-		StreamSSEToolEvents(w, "", writeServiceError, run)
+		StreamSSEToolEvents(r.Context(), w, "", writeServiceError, func(onReady func(), emit func(domain.StreamEvent) error) error {
+			if len(in.Calls) > 0 && onReady != nil {
+				onReady()
+			}
+			return run(emit)
+		})
 		return
 	}
 

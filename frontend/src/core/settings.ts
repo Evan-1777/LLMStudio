@@ -174,6 +174,7 @@ export interface AppSettings {
   mathRenderEnabled: boolean;
   graphMarkdownRender: boolean;
   graphVisualHtmlRender: boolean;
+  codeWordWrap: boolean;
   defaultTopicMode: ConversationMode;
   lastProviderId: string;
   lastModelId: string;
@@ -217,6 +218,7 @@ export const APP_PREFERENCE_KEYS = [
   'mathRenderEnabled',
   'graphMarkdownRender',
   'graphVisualHtmlRender',
+  'codeWordWrap',
   'defaultTopicMode',
   'lastProviderId',
   'lastModelId',
@@ -251,6 +253,7 @@ export function pickAppPreferences(settings: AppSettings): AppPreferences {
     mathRenderEnabled: settings.mathRenderEnabled,
     graphMarkdownRender: settings.graphMarkdownRender,
     graphVisualHtmlRender: settings.graphVisualHtmlRender,
+    codeWordWrap: settings.codeWordWrap,
     defaultTopicMode: settings.defaultTopicMode,
     lastProviderId: settings.lastProviderId,
     lastModelId: settings.lastModelId,
@@ -289,6 +292,7 @@ export function defaultSettings(): AppSettings {
     mathRenderEnabled: true,
     graphMarkdownRender: true,
     graphVisualHtmlRender: true,
+    codeWordWrap: true,
     defaultTopicMode: 'chat',
     lastProviderId: '',
     lastModelId: '',
@@ -420,6 +424,10 @@ export function normalizeSettings(raw: unknown): AppSettings {
       typeof obj.graphVisualHtmlRender === 'boolean'
         ? obj.graphVisualHtmlRender
         : defaults.graphVisualHtmlRender,
+    codeWordWrap:
+      typeof obj.codeWordWrap === 'boolean'
+        ? obj.codeWordWrap
+        : defaults.codeWordWrap,
     defaultTopicMode:
       obj.defaultTopicMode === 'agent' || obj.defaultTopicMode === 'chat'
         ? obj.defaultTopicMode
@@ -631,6 +639,7 @@ export function readLegacyPreferences(
         mathRenderEnabled: _mr,
         graphMarkdownRender: _gm,
         graphVisualHtmlRender: _gv,
+        codeWordWrap: _cww,
         defaultTopicMode: _dt,
         lastProviderId: _lp,
         lastModelId: _lm,
@@ -651,6 +660,7 @@ export function readLegacyPreferences(
         mathRenderEnabled: _mr,
         graphMarkdownRender: _gm,
         graphVisualHtmlRender: _gv,
+        codeWordWrap: _cww,
         defaultTopicMode: _dt,
         lastProviderId: _lp,
         lastModelId: _lm,

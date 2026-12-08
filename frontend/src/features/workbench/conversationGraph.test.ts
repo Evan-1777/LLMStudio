@@ -7,12 +7,15 @@ import {
   normalizeRect,
   rectIntersectsNode,
   resolveActiveBranchMessages,
+  resolveActivePathSideRefs,
   resolveBranchSummaries,
   resolveSideRefBranchMessages,
   resolveSideRefMaterials,
   wouldCreateCycle,
   wouldCreateDependencyCycle,
+  type GraphNode,
 } from './conversationGraph';
+import { computeSideRefTargetPorts, sidePort } from './conversationGraphGeometry';
 import { activeChatMessages, chatReducer, initialChatState, streamingChatMessages } from '../chat/chatReducer';
 
 function message(id: string, parentId = '', role = 'user'): Message {
@@ -195,5 +198,104 @@ describe('conversation graph', () => {
     expect(resolved.text).not.toContain('u1');
     expect(resolved.text).not.toContain('u2');
     expect(resolved.text).not.toContain('a2');
+  });
+
+  it('deduplicates shared branches across active path and isolates pre-compaction side refs', () => {
+    const u0 = message('u0', '', 'user');
+    const a0 = message('a0', 'u0', 'assistant');
+    // Side branch B forked from u0, then extended by C.
+    const uB = message('uB', 'u0', 'user');
+    const aB = message('aB', 'uB', 'assistant');
+    const uC = message('uC', 'aB', 'user');
+    const aC = message('aC', 'uC', 'assistant');
+    // Independent branch D attached before compaction, and re-attached after compaction.
+    const uD = message('uD', '', 'user');
+    const aD = message('aD', 'uD', 'assistant');
+
+    const u0WithPreRef: Message = {
+      ...u0,
+      graphMeta: { sideRefs: [{ sourceMessageId: 'aD', side: 'left' }] },
+    };
+    const cmp: Message = {
+      id: 'cmp1',
+      conversationId: 'c1',
+      parentId: 'a0',
+      role: 'compaction',
+      blocks: [{ type: 'compaction', text: 'compacted summary' }],
+      createdAt: '2026-11-24T00:00:00Z',
+    };
+    const m1: Message = {
+      ...message('m1', 'cmp1', 'user'),
+      graphMeta: {
+        sideRefs: [
+          { sourceMessageId: 'aB', side: 'left' },
+          { sourceMessageId: 'aD', side: 'right' },
+        ],
+      },
+    };
+    const m2: Message = {
+      ...message('m2', 'm1', 'assistant'),
+      graphMeta: { sideRefs: [{ sourceMessageId: 'aC', side: 'left' }] },
+    };
+    const m3Covered: Message = {
+      ...message('m3', 'm2', 'user'),
+      graphMeta: { sideRefs: [{ sourceMessageId: 'aB', side: 'left' }] },
+    };
+
+    const all = [u0WithPreRef, a0, uB, aB, uC, aC, uD, aD, cmp, m1, m2, m3Covered];
+    const activePath = [u0WithPreRef, a0, cmp, m1, m2, m3Covered];
+    const resolved = resolveActivePathSideRefs(all, activePath);
+
+    // Pre-compaction side ref resolves cleanly without polluting active window seenIds.
+    expect(resolved.get('u0')?.totalAdded).toBe(1);
+    expect(resolved.get('m1')?.totalAdded).toBe(2);
+    expect(resolved.get('m1')?.totalDeduped).toBe(0);
+    expect(resolved.get('m1')?.text).toContain('Context\n  aB');
+    expect(resolved.get('m1')?.text).toContain('Context\n  aD');
+    expect(resolved.get('m1')?.text).toContain('\n\n---\n\n');
+
+    // M2 extends B -> C: aB is deduped against M1, only aC is injected as delta, and pre-compaction a0 is excluded.
+    const resM2 = resolved.get('m2')!;
+    expect(resM2.totalAdded).toBe(1);
+    expect(resM2.totalDeduped).toBe(1);
+    expect(resM2.branches[0].addedMessages.map((m) => m.id)).toEqual(['aC']);
+    expect(resM2.branches[0].dedupedMessages.map((m) => m.id)).toEqual(['aB']);
+    expect(resM2.branches[0].addedText).toContain('aC');
+    expect(resM2.branches[0].addedText).not.toContain('aB');
+    expect(resM2.text).not.toContain('Context\n  a0');
+
+    // Fully covered downstream anchor emits empty injection text.
+    const resM3 = resolved.get('m3')!;
+    expect(resM3.totalAdded).toBe(0);
+    expect(resM3.totalDeduped).toBe(1);
+    expect(resM3.branches[0].addedText).toBe('');
+    expect(resM3.text).toBe('');
+  });
+
+  it('distributes multiple same-side side-ref target ports symmetrically without overlapping', () => {
+    const targetNode: GraphNode = { id: 'm-target', parentId: '', x: 500, y: 200, width: 240, height: 100 };
+    const srcTop: GraphNode = { id: 'src-top', parentId: '', x: 100, y: 40, width: 200, height: 80 };
+    const srcMid: GraphNode = { id: 'src-mid', parentId: '', x: 100, y: 210, width: 200, height: 80 };
+    const srcBot: GraphNode = { id: 'src-bot', parentId: '', x: 100, y: 380, width: 200, height: 80 };
+
+    // Single edge still lands at exact vertical center.
+    expect(sidePort(targetNode, 'left')).toEqual({ x: 500, y: 250 });
+
+    const ports = computeSideRefTargetPorts([
+      { key: 'm-target:src-bot', targetNode, sourceNode: srcBot, side: 'left' },
+      { key: 'm-target:src-top', targetNode, sourceNode: srcTop, side: 'left' },
+      { key: 'm-target:src-mid', targetNode, sourceNode: srcMid, side: 'left' },
+    ]);
+    const yTop = ports.get('m-target:src-top')!.y;
+    const yMid = ports.get('m-target:src-mid')!.y;
+    const yBot = ports.get('m-target:src-bot')!.y;
+    expect(ports.get('m-target:src-top')!.x).toBe(500);
+    expect(yTop).toBeLessThan(yMid);
+    expect(yMid).toBeLessThan(yBot);
+    expect(yMid).toBe(250);
+    expect(yMid - yTop).toBe(18);
+    expect(yBot - yMid).toBe(18);
+    expect(yTop).toBeGreaterThanOrEqual(targetNode.y + 12);
+    expect(yBot).toBeLessThanOrEqual(targetNode.y + targetNode.height - 12);
   });
 });

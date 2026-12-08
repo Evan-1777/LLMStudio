@@ -12,8 +12,8 @@ import { SandboxedIframe } from './HtmlPreview';
 import { buildRemarkPlugins } from './markdownPlugins';
 import { shouldAutoCollapseText, splitMarkdownAndRawHtml } from './segments';
 import {
+  buildContentTimeline,
   buildPairedToolEntries,
-  buildProcessTrace,
   firstNonEmptyLine,
   summarizeToolArgs,
   toolIconName,
@@ -32,6 +32,8 @@ function RawHtmlCodeCard({
 }) {
   const { settings, toast } = useApp();
   const [copied, setCopied] = useState(false);
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const wordWrap = wrapOverride ?? settings.codeWordWrap;
 
   const handleCopy = async () => {
     try {
@@ -50,16 +52,65 @@ function RawHtmlCodeCard({
       icon="code"
       defaultCollapsed={shouldAutoCollapseText(html, settings)}
       actions={
+        <>
+          <IconButton
+            size="sm"
+            icon="wrapText"
+            label="自动换行"
+            title={wordWrap ? '当前：自动换行（点击切换横向滚动）' : '当前：横向滚动（点击开启自动换行）'}
+            aria-pressed={wordWrap}
+            active={wordWrap}
+            onClick={() => setWrapOverride(!wordWrap)}
+          />
+          <IconButton
+            size="sm"
+            icon={copied ? 'check' : 'copy'}
+            label="复制 HTML"
+            onClick={() => void handleCopy()}
+          />
+        </>
+      }
+    >
+      <pre className={wordWrap ? 'code-pre code-pre--wrap' : 'code-pre'}>
+        <code>{html}</code>
+      </pre>
+    </CollapsibleBlock>
+  );
+}
+
+function ExtensionBlockCard({
+  collapseKey,
+  title,
+  rawJson,
+}: {
+  collapseKey: string;
+  title: string;
+  rawJson: string;
+}) {
+  const { settings } = useApp();
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const wordWrap = wrapOverride ?? settings.codeWordWrap;
+  return (
+    <CollapsibleBlock
+      collapseKey={collapseKey}
+      title={title}
+      icon="plugin"
+      subtle
+      defaultCollapsed
+      actions={
         <IconButton
           size="sm"
-          icon={copied ? 'check' : 'copy'}
-          label="复制 HTML"
-          onClick={() => void handleCopy()}
+          icon="wrapText"
+          label="自动换行"
+          title={wordWrap ? '当前：自动换行（点击切换横向滚动）' : '当前：横向滚动（点击开启自动换行）'}
+          aria-pressed={wordWrap}
+          active={wordWrap}
+          onClick={() => setWrapOverride(!wordWrap)}
         />
       }
     >
-      <pre className="code-pre">
-        <code>{html}</code>
+      <pre className={wordWrap ? 'code-pre code-pre--wrap' : 'code-pre'}>
+        <code>{rawJson}</code>
       </pre>
     </CollapsibleBlock>
   );
@@ -180,7 +231,7 @@ const MarkdownProse = memo(function MarkdownProse({
             ) {
               return <>{children}</>;
             }
-            return <pre>{children}</pre>;
+            return <pre className={settings.codeWordWrap ? 'prose-pre prose-pre--wrap' : 'prose-pre'}>{children}</pre>;
           },
           code({ className, children, ...props }) {
             const p = props as Record<string, unknown>;
@@ -309,7 +360,14 @@ export const MarkdownDocument = memo(function MarkdownDocument({
             );
           }
           return (
-            <pre key={segKey} className="code-pre code-pre--streaming">
+            <pre
+              key={segKey}
+              className={
+                settings.codeWordWrap
+                  ? 'code-pre code-pre--streaming code-pre--wrap'
+                  : 'code-pre code-pre--streaming'
+              }
+            >
               <code>{seg.html}</code>
             </pre>
           );
@@ -673,25 +731,26 @@ export const ContentRenderer = memo(function ContentRenderer({
   );
 
   const paired = useMemo(() => buildPairedToolEntries(blocks), [blocks]);
-  const trace = useMemo(() => buildProcessTrace(blocks, paired), [blocks, paired]);
+  const timeline = useMemo(() => buildContentTimeline(blocks, paired), [blocks, paired]);
   const ended = (entry: PairedToolCallEntry) =>
     entry.resultIndex !== undefined && (!isStreaming || blockCompleted?.[entry.resultIndex] === true);
 
   const renderBlock = (block: ContentBlock, blockIndex: number, nodes: ReactNode[], inTrace = false) => {
     if (paired.pairedResultIndexes.has(blockIndex)) return;
-    const baseKey = `${effectivePrefix}:${blockIndex}`;
+    const blockKey = `${effectivePrefix}:block:${blockIndex}`;
+    const collapseBaseKey = `${effectivePrefix}:${blockIndex}`;
 
     if (block.type === 'text') {
       const text = typeof block.text === 'string' ? block.text : '';
-      if (!text) return;
+      if (!text.trim()) return;
 
       if (isUser) {
         nodes.push(
           <MarkdownProse
-            key={baseKey}
+            key={blockKey}
             markdown={text}
             isStreaming={false}
-            collapsePrefix={baseKey}
+            collapsePrefix={blockKey}
             defaultHtmlPreview={false}
             preserveLineBreaks
           />,
@@ -699,24 +758,17 @@ export const ContentRenderer = memo(function ContentRenderer({
         return;
       }
 
-      if (inTrace) {
-        nodes.push(
-          <MarkdownProse
-            key={baseKey}
-            markdown={text}
-            isStreaming={isStreaming}
-            collapsePrefix={baseKey}
-          />,
-        );
-        return;
-      }
+      const isTextStreaming =
+        isStreaming &&
+        blockCompleted?.[blockIndex] !== true &&
+        blockIndex === blocks.length - 1;
 
       nodes.push(
         <MarkdownDocument
-          key={baseKey}
+          key={blockKey}
           content={text}
-          collapsePrefix={baseKey}
-          isStreaming={isStreaming}
+          collapsePrefix={blockKey}
+          isStreaming={isTextStreaming}
           visualHtmlRender={visualHtmlRender ?? settings.visualHtmlRender}
         />,
       );
@@ -734,8 +786,8 @@ export const ContentRenderer = memo(function ContentRenderer({
         : preview ? `思考过程 · ${preview}` : '思考过程';
       nodes.push(
         <CollapsibleBlock
-          key={`${baseKey}:0`}
-          collapseKey={`${baseKey}:0`}
+          key={`${collapseBaseKey}:0`}
+          collapseKey={`${collapseBaseKey}:0`}
           title={title}
           icon="lightbulb"
           subtle
@@ -761,8 +813,8 @@ export const ContentRenderer = memo(function ContentRenderer({
 
       nodes.push(
         <CollapsibleBlock
-          key={`${baseKey}:0`}
-          collapseKey={`${baseKey}:0`}
+          key={blockKey}
+          collapseKey={blockKey}
           title={title}
           icon="globe"
           subtle
@@ -829,32 +881,26 @@ export const ContentRenderer = memo(function ContentRenderer({
 
     const ext = block as { type?: string; extra?: unknown };
     nodes.push(
-      <CollapsibleBlock
-        key={`${baseKey}:0`}
-        collapseKey={`${baseKey}:0`}
+      <ExtensionBlockCard
+        key={blockKey}
+        collapseKey={blockKey}
         title={ext.type || 'extension'}
-        icon="plugin"
-        subtle
-        defaultCollapsed
-      >
-        <pre className="code-pre">
-          <code>{formatJsonValue(ext.extra ?? block)}</code>
-        </pre>
-      </CollapsibleBlock>,
+        rawJson={formatJsonValue(ext.extra ?? block)}
+      />,
     );
   };
 
   const nodes: ReactNode[] = [];
-  for (let index = 0; index < blocks.length; index++) {
-    if (trace?.start !== index) {
-      renderBlock(blocks[index], index, nodes);
+  for (const segment of timeline) {
+    if (segment.kind !== 'process-group') {
+      renderBlock(blocks[segment.blockIndex], segment.blockIndex, nodes);
       continue;
     }
 
     const steps: ReactNode[] = [];
     const traceEntries: PairedToolCallEntry[] = [];
-    let thinking = false;
-    for (let step = trace.start; step <= trace.end; step++) {
+    let thinkingStreaming = false;
+    for (const step of segment.stepIndexes) {
       const block = blocks[step];
       const entry = paired.entries.get(step);
       if (entry) traceEntries.push(entry);
@@ -867,15 +913,43 @@ export const ContentRenderer = memo(function ContentRenderer({
           </li>,
         );
       }
-      thinking ||= block.type === 'thinking' && isStreaming && blockCompleted?.[step] !== true;
+      if (block.type === 'thinking' && isStreaming && blockCompleted?.[step] !== true) {
+        if (blockCompleted !== undefined || step === blocks.length - 1) {
+          thinkingStreaming = true;
+        }
+      }
     }
+
+    const allStepsEnded = segment.stepIndexes.every((step) => {
+      const block = blocks[step];
+      if (block.type === 'thinking') {
+        if (!isStreaming) return true;
+        if (blockCompleted !== undefined) return blockCompleted[step] === true;
+        return step < blocks.length - 1;
+      }
+      const entry = paired.entries.get(step);
+      return entry ? ended(entry) : true;
+    });
+    const groupCompleted = !isStreaming || (segment.hasLaterSubstantiveBlock && allStepsEnded);
 
     const failed = traceEntries.filter((entry) => ended(entry) && entry.result?.isError).length;
     const activeEntry = traceEntries.findLast((entry) => !ended(entry));
-    const interruptedThinking = stopReason === 'aborted' && blocks.at(-1)?.type === 'thinking';
-    const label = trace.thinkingCount ? '思考与工具' : '工具调用';
+    const interruptedThinking =
+      !isStreaming &&
+      stopReason === 'aborted' &&
+      segment.endIndex === blocks.length - 1 &&
+      blocks[segment.endIndex]?.type === 'thinking';
+
+    const label = segment.toolCount === 0
+      ? '思考过程'
+      : segment.thinkingCount
+        ? '思考与工具'
+        : '工具调用';
+    const countText = segment.toolCount === 0
+      ? `${segment.thinkingCount} 步`
+      : `${traceEntries.length} 次`;
     let title: string;
-    if (isStreaming) {
+    if (!groupCompleted) {
       if (activeEntry) {
         const activeName = activeEntry.call?.name || activeEntry.result?.toolName || 'tool';
         const activeArg = activeEntry.call
@@ -884,7 +958,7 @@ export const ContentRenderer = memo(function ContentRenderer({
         title = activeArg
           ? `正在执行 · ${activeName} (${activeArg})`
           : `正在执行 · ${activeName}`;
-      } else if (thinking) {
+      } else if (thinkingStreaming) {
         title = '思考中…';
       } else {
         title = `${label} · 生成中…`;
@@ -895,22 +969,22 @@ export const ContentRenderer = memo(function ContentRenderer({
         : activeEntry || interruptedThinking
           ? '未完成'
           : '完成';
-      title = `${label} · ${traceEntries.length} 次 · ${suffix}`;
+      title = `${label} · ${countText} · ${suffix}`;
     }
 
     const autoCollapse =
       settings.autoCollapseToolsOnComplete &&
-      (!trace.thinkingCount || settings.autoCollapseThinkingOnComplete) &&
+      (!segment.thinkingCount || settings.autoCollapseThinkingOnComplete) &&
       !interruptedThinking &&
       (!activeEntry || stopReason === 'error');
-    const completion = isStreaming ? 'pending' : autoCollapse ? 'collapse' : 'keep';
-    const traceKey = `${effectivePrefix}:process-trace`;
+    const completion = !groupCompleted ? 'pending' : autoCollapse ? 'collapse' : 'keep';
+    const traceKey = `${effectivePrefix}:process-trace:${segment.startIndex}`;
     nodes.push(
       <CollapsibleBlock
         key={traceKey}
         collapseKey={traceKey}
         title={title}
-        icon={failed ? 'warning' : trace.thinkingCount ? 'lightbulb' : 'wrench'}
+        icon={failed ? 'warning' : segment.thinkingCount ? 'lightbulb' : 'wrench'}
         defaultCollapsed={completion === 'collapse'}
         completion={completion}
         subtle
@@ -918,7 +992,6 @@ export const ContentRenderer = memo(function ContentRenderer({
         <ol className="trace-timeline">{steps}</ol>
       </CollapsibleBlock>,
     );
-    index = trace.end;
   }
 
   return (

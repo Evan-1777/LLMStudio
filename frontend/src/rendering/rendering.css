@@ -2,6 +2,8 @@
   font-size: var(--chat-font-size);
   line-height: 1.72;
   color: var(--text-primary);
+  min-width: 0;
+  max-width: 100%;
   word-break: break-word;
   overflow-wrap: anywhere;
 }
@@ -74,6 +76,21 @@
 .prose pre {
   margin: 0;
   overflow-x: auto;
+  max-width: 100%;
+}
+
+.prose pre.prose-pre {
+  white-space: pre;
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.prose pre.prose-pre--wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: hidden;
 }
 
 .prose pre code {
@@ -158,6 +175,7 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .block-card {
@@ -167,6 +185,7 @@
   box-shadow: var(--shadow-card);
   overflow: hidden;
   min-width: 0;
+  max-width: 100%;
 }
 
 .block-card--subtle {
@@ -280,9 +299,19 @@
   font-family: var(--font-mono);
   font-size: max(11px, calc(var(--font-size-base) - 1.5px));
   line-height: 1.55;
+  white-space: pre;
   overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
   color: var(--text-primary);
   tab-size: 2;
+}
+
+.code-pre--wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: hidden;
 }
 
 .code-pre--streaming {
