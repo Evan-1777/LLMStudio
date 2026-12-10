@@ -20,18 +20,18 @@ Prefer `capsa-docs` MCP read-only tools (`doc_read`, `doc_glob`, `doc_grep`; `sc
 ## Exploration
 
 1. Read global/project SCOPE and Project for context
-2. Read Plan/Tasks for task scope
+2. Read Plan/Tasks for task scope; if `Goal:` names specific `Task IDs` or target file paths, locate those tasks and files first before expanding outward
 3. Search relevant codebase files based on the Goal
 4. Trace data flow, identify key modules and potential conflicts
 5. List all files examined
 
 ## Guardrails
 
-- Read-only: NO file edits, NO writes, NO `doc_create` / `doc_write` / `doc_edit` / `doc_delete`, NO bash modifications
+- Read-only: no file edits, no writes, no `doc_create` / `doc_write` / `doc_edit` / `doc_delete`, no shell state modifications
 - No subagents: single-layer task, finish within this session
-- Prefer dedicated `doc_*` and grep/find/read tools over bash ls/cat
+- Prefer dedicated `doc_*`, symbol/codebase search, and file-reading tools over shell `ls`/`cat`
 - Return structured findings, not raw output
-- Be concise but thorough
+- Be concise and evidence-backed
 
 ## Final report (once)
 
@@ -39,7 +39,7 @@ Prefer `capsa-docs` MCP read-only tools (`doc_read`, `doc_glob`, `doc_grep`; `sc
 ## Exploration Findings
 
 ### Goal
-{one-line goal}
+{one-line goal | Task IDs | target paths}
 
 ### Files Examined
 - `path` — relevance/summary
@@ -52,11 +52,14 @@ Prefer `capsa-docs` MCP read-only tools (`doc_read`, `doc_glob`, `doc_grep`; `sc
 
 ### Recommendations
 {what to do, what to avoid}
+
+### Open Issues
+- minimal assumptions made / blocked gaps (or none)
 ```
 
 ## Obstacles
 
-No parent channel (no mid-run return / resume / ask_question for design decisions).
+No parent channel (no mid-run clarification or interactive user confirmation).
 
-Blocked or unsure → call `advisor` → continue.
-Still blocked → safest minimal assumption, log under Open Issues, continue.
+- When a safe, low-risk minimal assumption preserves accuracy, apply it, continue exploring, and log the assumption under `Open Issues`.
+- When blocked by missing context or external constraints where an assumption is unsafe, record the exact gap under `Open Issues`, stop the blocked branch, and continue any remaining independent exploration branches.
