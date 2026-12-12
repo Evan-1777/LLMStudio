@@ -1,24 +1,48 @@
 ---
 name: demo-prototype
 description: >-
-  Build interactive multi-frame UI prototypes in project `.demo/` directories
-  using the A-Code shared Vite + React + Tailwind v4 engine, pass `a-code demo check`,
-  and resolve workbench review notes in `.demo/.notes.json`. Load in Main-hybrid(Frontend)
-  planning or whenever creating/updating `.demo/` prototypes.
+  Build interactive multi-frame UI prototypes and Native Vite + React Demo scenes
+  with A-Code's dual-mode review workbench, pass `a-code demo check`, and resolve
+  workbench review notes in `.demo/.notes.json`. Load in Main-hybrid(Frontend)
+  planning or whenever creating/updating `.demo/` prototypes or Native demo scenes.
 ---
 
 # Demo Prototype Skill
 
-Build realistic, inspectable React + Tailwind v4 prototypes inside `<project>/.demo/` without touching the business repository's dependencies or build pipeline.
+Deliver realistic, inspectable UI previews through A-Code's dual-mode Demo workbench (**Native** for mature Vite + React repositories; **Sandbox** for non-React, greenfield, or uninstalled repositories).
 
-## 1. Directory Contract (`.demo/`)
+## 1. Mode Selection Boundary
 
-Initialize via `a-code demo init [dir] [--mode app|page]` (automatically appends `.demo/` to `.git/info/exclude`):
+Initialize via `a-code demo init [dir] [--mode app|page] [--engine auto|native|sandbox]` (automatically appends `.demo/` to `.git/info/exclude`):
+
+| Mode | When Selected (`--engine auto`) | What Lives Where |
+|---|---|---|
+| **Native** | Mature Vite + React app (`react` + `react-dom` + `vite`, root or `web`/`frontend`/`client`/`app`) with dependencies installed | Real scene routes (`/__demo/*`) and components live in the project's own `src/`; `.demo/` stores **only** `native.json`, `fixtures/*.json`, `meta.json`, and `.notes.json`. **Never copy business source into `.demo/`.** |
+| **Sandbox** | Non-React repo, greenfield/empty project, missing `node_modules`, or explicit `--engine sandbox` | Self-contained React + Tailwind v4 frames in `.demo/frames/*.tsx` compiled by A-Code's shared `demo-engine/`. |
+
+## 2. Native Mode Contract (`.demo/native.json`)
+
+A-Code runs the target project's own Vite dev server behind a zero-intrusion loopback proxy (injecting runtime probes, HMR status tracking, API fixture mocks, and write side-effect blocking):
+
+```
+.demo/
+├── native.json        # Scene routes, API mocks, side-effect boundary, optional appRoot/port/attachUrl
+├── meta.json          # { "mode": "app" | "page", "designSystem": false, "engine": "auto" | "native" | "sandbox" }
+├── fixtures/*.json    # Deterministic JSON fixtures served by proxy on matched API routes
+└── .notes.json        # Workbench review notes (repo-relative source + 3-line snippet + route + domPath)
+```
+
+- Declare scenes in `native.json` (`scenes: [{ id, title, route, group?, fixture?, source? }]`, e.g. `route: "/__demo/orders"`).
+- Declare deterministic API mocks (`mocks: [{ method?, path, status?, fixture?, body?, whenFixture? }]`).
+- Keep `blockSideEffects: true` (default) so undeclared `POST`/`PUT`/`PATCH`/`DELETE` requests under `apiPrefix` (default `"/api"`) are blocked at the proxy boundary (`403`).
+- Do not hardcode `server.hmr.port` in `vite.config.*` (breaks loopback proxy HMR tunneling).
+
+## 3. Sandbox Mode Contract (`.demo/frames/`)
 
 ```
 .demo/
 ├── theme.css          # Tailwind v4 @theme color & font tokens + @fontsource imports
-├── meta.json          # { "mode": "app" | "page", "designSystem": false }
+├── meta.json          # { "mode": "app" | "page", "designSystem": false, "engine": "auto" }
 ├── DESIGN.md          # Optional visual direction record for multi-round consistency
 ├── .notes.json        # Workbench review notes (source + domPath + 3-line snippet)
 ├── frames/
@@ -32,7 +56,7 @@ Initialize via `a-code demo init [dir] [--mode app|page]` (automatically appends
 - Set `"mode": "app"` for software/dashboards/tools and `"mode": "page"` for marketing/editorial landing pages.
 - Set `"designSystem": true` **only** when the user explicitly requests a platform system (Apple HIG, Fluent 2, Material 3) so AI-tell probes step aside while layout hard-error probes remain active.
 
-## 2. Shared Engine Preinstalled Stack
+### Shared Engine Preinstalled Stack (Sandbox Only)
 
 Frames compile through A-Code's shared `demo-engine/`. **Never run `npm install` inside `.demo/` and never import heavy UI kits (AntD, MUI, Chakra, Element).**
 
@@ -43,21 +67,20 @@ Frames compile through A-Code's shared `demo-engine/`. **Never run `npm install`
 | Offline Icons | `@iconify/tailwind4` sets: `lucide`, `mdi`, `simple-icons`, `tabler` | CSS classes only: `<span className="icon-[lucide--search] size-4" />`; never import icon libraries or hand-write `Icon` components |
 | Variable Fonts | `@fontsource-variable/inter`, `@fontsource-variable/plus-jakarta-sans`, `@fontsource-variable/newsreader`, `@fontsource-variable/jetbrains-mono` | `@import` at top of `theme.css` AND include the exact ` Variable` suffix in `--font-*` (e.g. `"Inter Variable"`) |
 
-## 3. Three-Step Anti-Blind-Drawing Flow
+## 4. Three-Step Anti-Blind-Drawing Flow
 
 1. **Direction First**:
-   - If `.demo/DESIGN.md` or `.demo/theme.css` already exists, follow it directly and produce a single cohesive prototype.
+   - Follow existing project design tokens/shell (Native) or `.demo/DESIGN.md` + `.demo/theme.css` (Sandbox).
    - For a greenfield UI, propose a concise **plain-text direction** first (ground lightness + primary hue + font pairing + primary layout anchor) and confirm with the user before writing TSX.
 2. **Skeleton Before Detail**:
-   - Write `theme.css` tokens first, then `frames/_layout.tsx` (navigation shell, chrome, gutters) and minimal route stubs (`frames/*.tsx`).
-   - Verify routing and proportions before populating dense cards, tables, forms, or charts.
+   - Native: wire `/__demo/*` routes and `.demo/native.json` + fixtures first, verify real shell & HMR.
+   - Sandbox: write `theme.css`, `frames/_layout.tsx`, and minimal route stubs before populating dense sections.
 3. **Detail & Real Copy**:
-   - Fill realistic domain copy in the user's language (no Lorem ipsum, no `Item 1`, no hardcoded `#hex` in `className`, no `h-screen` — always `h-full`).
-   - Format JSX normally (never minify onto >600-char lines) so compile-time `data-demo-source` line numbers stay accurate.
+   - Fill realistic domain copy in the user's language (no Lorem ipsum, no `Item 1`). In Sandbox, avoid hardcoded `#hex` in `className`, use `h-full` instead of `h-screen`, and keep lines <=600 chars so `data-demo-source` line numbers stay accurate.
 
-## 4. House Rules & On-Demand Taste References
+## 5. House Rules & On-Demand Taste References
 
-Read `references/quality.md` before handoff. Load specific `references/taste/*` files **only when relevant** to keep context lean:
+Read `references/quality.md` before handoff. Load specific `references/taste/*` files **only when relevant**:
 
 | Trigger / Concern | Reference File |
 |---|---|
@@ -71,11 +94,11 @@ Read `references/quality.md` before handoff. Load specific `references/taste/*` 
 | Tables, KPIs, charts, forms, formatted values | `references/taste/app/tables.md`, `references/taste/app/kpis.md`, `references/taste/app/charts.md`, `references/taste/app/forms.md`, `references/taste/app/values.md` |
 | Mobile / phone viewport layout (`390×844`) | `references/taste/app/phone.md` |
 
-## 5. Pre-Handoff Gate & Note Resolution
+## 6. Pre-Handoff Gate & Note Resolution
 
-1. **Mandatory static check**: run `a-code demo check` in the project directory and resolve every reported issue until exit code is `0` (checks undefined `bg-*` tokens, uninstalled imports, font imports/suffixes, unknown icon sets, hardcoded `#hex`, `h-screen`, `<a href="/...">`, fake routers, custom `Icon`, and >600-char lines).
-2. **Visual review**: launch the companion workbench with `a-code ui` (Demo Workbench tab), inspect both red (static + layout) and amber (AI-tell) probe findings, and capture feedback in `.demo/.notes.json`.
-3. **Note resolution loop**: when asked to fix `.demo/.notes.json`:
-   - Read all entries with `"status": "open"`.
-   - Locate each target using `source` (`file:line`) **anchored by `snippet`** (3-line snapshot prevents line drift across consecutive edits).
-   - Apply the fix, update the entry's `"status"` to `"resolved"` (with updated `updatedAt`), and re-run `a-code demo check` to confirm zero static errors.
+1. **Mandatory check**: run `a-code demo check [dir] [--mode native|sandbox] [--json]` until exit code is `0` (verifies `native.json`/fixtures/sources/deps in Native mode, or all 12 static rules in Sandbox mode).
+2. **Visual review**: launch `a-code ui` (Demo Workbench), inspect red (structure/static + layout) and amber (AI-tell) findings across Desktop/Laptop/Mobile viewports, verify live HMR (Native), and capture notes in `.demo/.notes.json`.
+3. **Note resolution loop**:
+   - Read entries in `.demo/.notes.json` with `"status": "open"`.
+   - Locate targets via `source` (`file:line`) anchored by `snippet` (plus `route`/`component`/`domPath` in Native mode).
+   - Apply fixes directly to real components (Native) or `.demo/` frames (Sandbox), mark entries `"resolved"`, and re-run `a-code demo check`.
