@@ -12,7 +12,7 @@ Read before declaring a frame done. Applies to every product type.
 
 ## Visual & Workbench Probe Checklist
 
-Run `a-code demo check` before opening the workbench, then inspect the live preview and probe drawer in `a-code ui`. These rendering defects look fine in source code and only surface in rendered DOM:
+Run `a-code demo verify` for static and runtime checks. Use `a-code demo inspect --page <id>` and targeted `shot` images to investigate findings. Users can review the live preview and probe drawer in `a-code ui`. These rendering defects look fine in source code and only surface in rendered DOM:
 
 **1. Misalignment**
 
@@ -60,4 +60,4 @@ Remote image URLs fail offline, break under strict CORS headers, and introduce n
 
 ## When a Frame Fails to Build
 
-The workbench renders an inline build-error banner at the top of the stage when a frame, `_layout.tsx`, or `components/` file fails to compile. Fix the reported syntax or import line directly instead of rewriting the whole file, then re-run `a-code demo check`.
+The workbench renders an inline build-error banner at the top of the stage when a frame, `_layout.tsx`, or `components/` file fails to compile. Fix the reported syntax or import line directly instead of rewriting the whole file, then re-run `a-code demo verify`.

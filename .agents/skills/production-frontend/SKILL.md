@@ -45,6 +45,11 @@ description: >-
 - **视觉克制**：一个主色、一个中性色阶、一套字体栈；层级来自间距、字重、字号，不来自彩色渐变；间距使用统一刻度（4/8px）。
 - **布局可用**：不写死超出常见视口的宽度；可交互元素有可见的 hover/focus 态；使用语义化标签。
 ## 三、交付检验
+
+有 Demo 时，目标不明先运行 `a-code demo list`，默认用 `a-code demo verify` 自检（已含独立可用的 `a-code demo check`）。多页按需加 `--sheet`，用 `a-code demo inspect --page orders --viewport mobile` 定位，再按报告的可复用选择器执行 `a-code demo shot --page orders --viewport mobile --selector '#orders'`，修复后按原条件 verify。示例 ID 按项目替换。用户在 `a-code ui` 审查，Agent 用只读 `a-code demo notes` 获取待办并按既有流程核销。
+
+真实交互在受控环境用 `a-code demo verify --page orders --steps steps.json` 执行，文件示例为 `[{"op":"click","selector":"#submit"},{"op":"expect","selector":"#result","text":"已提交"}]`。业务请求须命中 Native mock。超出范围按 ego-browser 技能另做真实 E2E，说明未覆盖项。状态直达和截图无法证明提交流程正确。
+
 四项检验全部通过才可交付：
 1. **删除检验**：逐句检查界面文字，删除后不影响用户操作的，全部移除；解释性提示（引导、教学、操作说教）应清除，功能性反馈（校验、状态、确认）保留。
 2. **生产检验**：设想页面部署在真实域名、陌生用户首次打开。此时显得突兀的元素——说明、标签、摆件按钮——即噪声。

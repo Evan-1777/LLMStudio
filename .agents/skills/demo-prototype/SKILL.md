@@ -2,7 +2,7 @@
 name: demo-prototype
 description: >-
   Build interactive multi-frame UI prototypes and Native Vite + React Demo scenes
-  with A-Code's dual-mode review workbench, pass `a-code demo check`, and resolve
+  with A-Code's dual-mode review workbench, pass `a-code demo verify`, and resolve
   workbench review notes in `.demo/.notes.json`. Load in Main-hybrid(Frontend)
   planning or whenever creating/updating `.demo/` prototypes or Native demo scenes.
 ---
@@ -96,9 +96,10 @@ Read `references/quality.md` before handoff. Load specific `references/taste/*` 
 
 ## 6. Pre-Handoff Gate & Note Resolution
 
-1. **Mandatory check**: run `a-code demo check [dir] [--mode native|sandbox] [--json]` until exit code is `0` (verifies `native.json`/fixtures/sources/deps in Native mode, or all 12 static rules in Sandbox mode).
-2. **Visual review**: launch `a-code ui` (Demo Workbench), inspect red (structure/static + layout) and amber (AI-tell) findings across Desktop/Laptop/Mobile viewports, verify live HMR (Native), and capture notes in `.demo/.notes.json`.
-3. **Note resolution loop**:
-   - Read entries in `.demo/.notes.json` with `"status": "open"`.
-   - Locate targets via `source` (`file:line`) anchored by `snippet` (plus `route`/`component`/`domPath` in Native mode).
-   - Apply fixes directly to real components (Native) or `.demo/` frames (Sandbox), mark entries `"resolved"`, and re-run `a-code demo check`.
+1. **Agent gate**: run `a-code demo list` to discover declared pages and fixture keys, then `a-code demo verify` until exit 0. It includes `a-code demo check`, which remains available for static checks alone. No workbench is required for Agent checks.
+2. **Visual review**: add `--viewport desktop --viewport mobile --sheet` to verify for a numbered overview. Inspect only relevant PNGs. Run `a-code demo inspect --page orders --viewport mobile`, reuse a verified domPath with `a-code demo shot --page orders --viewport mobile --selector '#orders'`, then repeat verify with the same page and viewport. Use actual IDs from list. For Native, select a named condition with `--fixture empty`. Exit 1 means failed checks or execution, 2 means invalid or unsupported input. Copy wanted images from the temporary directory.
+3. **Interaction**: use `a-code demo verify --page orders --steps steps.json` on one controlled local Demo. Example: `[{"op":"click","selector":"#submit"},{"op":"expect","selector":"#result","text":"Saved"}]`. Declare Native mocks for business requests. Disabled protection, external dependencies and unsupported flows require separate controlled E2E per ego-browser. Direct states and screenshots cannot replace real interaction assertions.
+4. **User review and note resolution**:
+   - Invite the user to review in `a-code ui`, verify live HMR (Native) and capture notes in `.demo/.notes.json`. Read open entries via read-only `a-code demo notes`.
+   - Locate targets via `source` (file and line), `snippet`, route, component and domPath.
+   - Fix the real component (Native) or frame (Sandbox), verify again and mark confirmed entries resolved through the existing note workflow.
