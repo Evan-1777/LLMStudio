@@ -103,3 +103,6 @@ Read `references/quality.md` before handoff. Load specific `references/taste/*` 
    - Invite the user to review in `a-code ui`, verify live HMR (Native) and capture notes in `.demo/.notes.json`. Read open entries via read-only `a-code demo notes`.
    - Locate targets via `source` (file and line), `snippet`, route, component and domPath.
    - Fix the real component (Native) or frame (Sandbox), verify again and mark confirmed entries resolved through the existing note workflow.
+5. **Cleanup after completion**:
+   - After acceptance and note resolution (before archiving), run `a-code demo clean [dir]` to remove `.demo/` and its `.git/info/exclude` entry. Unresolved notes or unreadable `.notes.json` block cleanup with exit code 1; pass `--force` only when intentionally discarding them. External CLI cleanup does not stop a running workbench preview—use the workbench uninstall button to stop and clean atomically, or stop the preview first.
+   - For Native mode, remove one-off `/__demo/*` routes and temporary preview files added solely for the finished task (then rerun checks/build), while keeping long-lived `import.meta.env.DEV` preview routes. If the next phase starts immediately and still references the current Demo, defer cleanup until all phases finish (matching the `Archive` exception).
