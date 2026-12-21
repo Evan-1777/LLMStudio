@@ -64,7 +64,8 @@ Frames compile through A-Code's shared `demo-engine/`. **Never run `npm install`
 |---|---|---|
 | Core & Routing | `react`, `react-dom`, `react-router` | Use `Link`, `NavLink`, `useLocation`, `Outlet` from `"react-router"`; never `<a href="/...">` or hand-rolled `Link` |
 | Charts | `recharts` | Standard data charts; pair with `references/taste/app/charts.md` |
-| Offline Icons | `@iconify/tailwind4` sets: `lucide`, `mdi`, `simple-icons`, `tabler` | CSS classes only: `<span className="icon-[lucide--search] size-4" />`; never import icon libraries or hand-write `Icon` components |
+| Optional UI components | `@radix-ui/themes` | If used, add `@import "@radix-ui/themes/styles.css";` before custom styles in `theme.css` and wrap the relevant UI in `<Theme>` from the package. |
+| Offline icons | `lucide-react` or `@iconify/tailwind4` sets: `lucide`, `mdi`, `simple-icons`, `tabler` | Choose what fits the project, e.g. `import { Search } from "lucide-react"` or `<span className="icon-[lucide--search] size-4" />`. Avoid hand-written `Icon` components. |
 | Variable Fonts | `@fontsource-variable/inter`, `@fontsource-variable/plus-jakarta-sans`, `@fontsource-variable/newsreader`, `@fontsource-variable/jetbrains-mono` | `@import` at top of `theme.css` AND include the exact ` Variable` suffix in `--font-*` (e.g. `"Inter Variable"`) |
 
 ## 4. Three-Step Anti-Blind-Drawing Flow
