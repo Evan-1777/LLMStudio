@@ -2,10 +2,11 @@
 ## 工作流规则
 
 项目文档优先通过 `capsa-docs` MCP 服务读写，分两级作用域：
-- `scope="public"`（工作区公共只读区）：存放全局规则与偏好 `SCOPE.md`，以及 `Plan.example.md`、`Tasks.example.md`、`Project.example.md` 通用模板；读取时须显式传 `scope="public"`。
+- `scope="public"`（工作区公共只读区）：存放全局规则与偏好 `SCOPE.md`，以及 `Plan.example.md`、`Tasks.example.md`、`Project.example.md`、`Persistent.example.md` 通用模板；读取时须显式传 `scope="public"`。
 - `scope="category"`（当前项目读写区，默认作用域）：
   - `SCOPE.md`（可选）：当前项目特有偏好与规则（与公共区 `SCOPE.md` 叠加生效，冲突时以项目级为准；无则跳过）
   - `Project.md`：项目基本信息
+  - `Persistent.md`：Persistent 模式的唯一活跃任务记录，完成后单独归档
   - `Plan.md`：当前活跃阶段计划（活跃阶段开始时按公共区 `Plan.example.md` 格式创建；阶段完成后按 Archive 流程归档至 `archive/MM-DD-vN/Plan.md`）
   - `Tasks.md`：当前活跃阶段任务（活跃阶段开始时按公共区 `Tasks.example.md` 格式创建；阶段完成后按 Archive 流程归档至 `archive/MM-DD-vN/Tasks.md`）
   - `ARCHIVE_INDEX.md`（按需创建/追加）：历史归档批次的主题摘要索引
@@ -17,7 +18,14 @@
 
 **进入任何阶段前，先读公共区 SCOPE.md、当前项目 SCOPE.md（若有）与 Project.md 建立上下文；代码库变更后，同步维护 Project.md。**
 
-> **本地降级约定**：若当前项目未配置 `CAPSA_DOCS_TOKEN`（`capsa-docs` 工具列表为空或服务未挂载），自动回退读写本地 `.docs/`（`SCOPE.md`、`Project.md`、`*.example.md`、`ARCHIVE_INDEX.md` 及归档 `.docs/MM-DD-vN/`）与项目根目录（活跃期 `Plan.md` / `Tasks.md`）。
+> **本地降级约定**：若当前项目未配置 `CAPSA_DOCS_TOKEN`（`capsa-docs` 工具列表为空或服务未挂载），自动回退读写本地 `.docs/`（`SCOPE.md`、`Project.md`、`*.example.md`、`ARCHIVE_INDEX.md` 及归档 `.docs/MM-DD-vN/`）与项目根目录（活跃期 `Plan.md` / `Tasks.md` / `Persistent.md`）。
+
+### Persistent 记录与恢复
+
+- **建立**：Explore 时先核对本任务的活跃记录。新任务用 `doc_read(path="Persistent.example.md", scope="public")` 读取模板，用 `doc_create` 在项目区创建 `Persistent.md`。离线时读取 `.docs/Persistent.example.md`，在项目根目录新建 `Persistent.md`。不覆盖其他任务或为同一任务另建 Plan / Tasks。
+- **维护**：主线在关键进展、重大决策、每轮复盘、交付和可预见的中断前更新记录。下一轮覆盖当前计划前，将本轮结论、证据和路线变更原因写入历史，压缩过时细节。同步更新剩余工作、未提交现场和恢复第一步，不依赖强停后补写。仍按实际改动维护 `Project.md`。
+- **续作**：用户明确要求继续时，先核对目标、状态、最新时间提醒、实际文件、提交和验证结果。保留审批与时间限制，不能仅凭“继续”重置预算或代替批准。已归档任务不自动重启。
+- **离线转 CAPSA**：绑定时迁移仅扫描 `.docs/`。续作时同时核对项目区和根目录的 `Persistent.md`。若仅本地有匹配的活跃记录，核对归档索引和对应归档，确认尚未归档后用 `doc_create` 承接，读回核对，后续只更新项目区。两处不一致且无法确定有效版本时保留原件，请用户确认，禁止自动合并、覆盖或重新建档。
 
 ## 工作流阶段定义
 
@@ -90,7 +98,7 @@
 
 - **任务**：
   1. 对照 `git diff --stat` 与 `Project.md` 维护表（「维护」或「维护速查」）逐项核对，通过 `doc_edit` / `doc_write`（首次创建用 `doc_create`；降级时更新本地 `.docs/Project.md`）同步架构变更、新增依赖、接口或运行方式变动
-  2. 核销 `temp/` 临时产出：仅自动清理本次任务在 `Tasks.md`（无 `Tasks.md` 的 `Fast` 模式则为内联计划）显式登记的临时文件与无效配置；扫描 `temp/` 目录内其余未登记文件，保持原样不动并在交付回复中列出清单提醒用户自行处置
+  2. 核销 `temp/` 临时产出：仅自动清理本次任务在 `Tasks.md`（Persistent 用 `Persistent.md`，Fast 用内联计划）显式登记的临时文件与无效配置；扫描 `temp/` 目录内其余未登记文件，保持原样不动并在交付回复中列出清单提醒用户自行处置
 - **约束**：
   - `Project.md` 须与代码库实际状态保持一致，不遗留过期文档
   - 不擅自删除未在本次任务登记的 `temp/` 文件
@@ -113,19 +121,18 @@
 
 ### Archive
 
-- **触发条件**：Document Maintenance 完成后，存在已完成的活跃 `Plan.md` 或 `Tasks.md`（`capsa-docs` 当前分类或降级模式下本地根目录；兼容 `Quick` 模式仅存在 `Tasks.md`）
+- **触发条件**：Document Maintenance 完成后，仅归档本次任务已完成的活跃文档。按模式选择 `Plan.md` 和 `Tasks.md`（Plan+Tasks）、仅 `Tasks.md`（Tasks-only）或仅 `Persistent.md`（Persistent）。保留无关记录和所有非 DONE 记录。
 - **任务**：
   1. 确定归档目录名：格式 `MM-DD-vN`
     - `MM-DD`：当前日期（月、日各两位，前导零）
     - `vN`：当天递增版本号，从 `v1` 开始；通过 `doc_glob(pattern="archive/MM-DD-v*", scope="category")` 查询同日前缀归档（降级时查询本地 `.docs/` 下同日前缀目录），取最大 N 加 1
-  2. 归档迁移（兼容 `Plan+Tasks` 与 `Tasks-only`）：
-    - `capsa-docs` 模式：`doc_read` 读取存在的活跃 `Plan.md` / `Tasks.md` → `doc_create` 写入 `archive/<归档目录名>/` → `doc_delete` 移除活跃区对应文档
-    - 本地降级模式：将根目录存在的活跃 `Plan.md` / `Tasks.md` 移入 `.docs/<归档目录名>/`
-  3. 追加归档主题索引：向 `ARCHIVE_INDEX.md`（`capsa-docs` `scope="category"`，本地降级 `.docs/ARCHIVE_INDEX.md`）追加一行摘要 `| MM-DD-vN | Plan+Tasks 或 Tasks-only | 主题摘要 |`；若索引文件尚未创建，先创建表头 `| 归档批次 | 产物 | 主题摘要 |` 与分隔行 `|---|---|---|` 再写入首行
-  4. 校验：归档目录含本次对应已完成文档，`ARCHIVE_INDEX.md` 已记录本批摘要，活跃区无残留 `Plan.md` / `Tasks.md`
+  2. 迁移选定的文档：
+    - `capsa-docs` 模式：`doc_read` 读取活跃文档 → `doc_create` 写入 `archive/<归档目录名>/` → 核对后 `doc_delete` 移除活跃区对应文档
+    - 本地降级模式：将根目录对应文档移入 `.docs/<归档目录名>/`
+  3. 追加归档主题索引：向 `ARCHIVE_INDEX.md`（`capsa-docs` `scope="category"`，本地降级 `.docs/ARCHIVE_INDEX.md`）追加一行摘要 `| MM-DD-vN | Plan+Tasks 或 Tasks-only 或 Persistent | 主题摘要 |`；若索引文件尚未创建，先创建表头 `| 归档批次 | 产物 | 主题摘要 |` 与分隔行 `|---|---|---|` 再写入首行
+  4. 校验：归档目录含本次对应已完成文档，`ARCHIVE_INDEX.md` 已记录本批摘要，活跃区无本批文档残留
 - **约束**：
-  - 归档前须确保 `Plan.md` / `Tasks.md` 已标注 `状态：DONE`（含完成日期与回归测试结论）
-  - 归档完成后活跃区不保留已完成的 `Plan.md` / `Tasks.md`
+  - 归档前须确保所选文档均已标注 `状态：DONE`（含完成日期与回归测试结论）
 - **例外**：若下一阶段紧接开始（用户立即给出"继续下一 Phase"指令），可保留活跃 `Plan.md` / `Tasks.md` 作为新阶段起点，阶段全部完成后再行归档。
 
 ## Subagent 定义
@@ -140,7 +147,8 @@ Subagent 经安装器部署后，由当前宿主工具原生机制按名称识�
 ### 通用约定
 
 所有 subagent 共享：
-- **Prompt 格式**：当用户显式调用工作流（如输入含 Main、Main-hybrid、Quick 等关键词）或处于活跃工作流生命周期（存在活跃 Plan.md / Tasks.md）时，主 Agent 派发 Subagent 须严格采用工作流三行模板格式传入 Prompt 参数，不在 Prompt 中堆砌大段业务上下文或粘贴业务代码。调用工具包含必填元数据字段时按工具定义填入标识，Prompt 正文仅保留三行模板。常规日常非工作流对话不受此三行限制。
+- **Prompt 格式**：当用户显式调用工作流（如输入含 Main、Main-hybrid、Quick 等关键词）或处于活跃工作流生命周期（存在活跃 Plan.md / Tasks.md / Persistent.md）时，主 Agent 派发 Subagent 须严格采用工作流三行模板格式传入 Prompt 参数，不在 Prompt 中堆砌大段业务上下文或粘贴业务代码。调用工具包含必填元数据字段时按工具定义填入标识，Prompt 正文仅保留三行模板。常规日常非工作流对话不受此三行限制。
+- **Persistent 委托例外**：主线在 `Goal:` 中明确标注 Persistent 和分派范围。两类受托方均只读本任务的 `Persistent.md` 作为进度依据，忽略无关 Plan / Tasks。explore 只读探索，executor 仅执行受托工作并验证，返回结果、证据和阻塞项。主线独占记录维护、轮次切换、审批申请、归档、提交与整体交付。
 - `inherit_context: false` — 隔离会话；以目标为单位委托，允许并行多开，同一时刻不超过 3 个
 - **嵌套**：subagent 仅由主线 spawn，被委托方不再 spawn subagent —— 任务须在单层内完成
 - 执行中不与主 Agent 通信；遇障碍时在安全低风险前提下采纳最小假设继续（记录于 `Open Issues`），无法安全假设时标为 `BLOCKED` 终止当前阻塞分支并返回最终报告
@@ -166,7 +174,7 @@ subagent 以 `inherit_context: false` 隔离运行：不继承当前会话上下
 Spawn prompt 模板：
 ```
 Goal: {one-line goal | Task IDs | target paths}
-Read: public SCOPE.md (scope="public"), project SCOPE.md, Project.md, Plan.md, Tasks.md (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
+Read: public SCOPE.md (scope="public"), project SCOPE.md, Project.md, Plan.md + Tasks.md or Persistent.md per Goal (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
 Rules: read-only, no edits; no subagents; on blockers use safest assumption or report gap; return structured findings in explore format.
 ```
 
@@ -177,13 +185,23 @@ Rules: read-only, no edits; no subagents; on blockers use safest assumption or r
 Spawn prompt 模板：
 ```
 Goal: {one-line goal | Task IDs | target paths}
-Read: public SCOPE.md (scope="public"), project SCOPE.md, Project.md, Plan.md, Tasks.md (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
-Rules: no parent channel; no subagents; on blockers apply safest assumption or mark BLOCKED; return executor format report.
+Read: public SCOPE.md (scope="public"), project SCOPE.md, Project.md, Plan.md + Tasks.md or Persistent.md per Goal (via capsa-docs with cwd=project workspace root; fallback .docs/ or root).
+Rules: no parent channel; no subagents; for Persistent execute and verify assigned work only; on blockers apply safest assumption or report BLOCKED; return executor format report.
 ```
 
 ## 工作流组合
 
-> **关键词冲突规则**：当输入同时匹配多个工作流关键词时，取更具体（更长）的匹配。例如含 "Main-hybrid" 时匹配具体工作流，不再匹配 Main。
+> **关键词冲突规则**：先识别用户要求执行的工作流，忽略文档名、引用和讨论中的模式名。多个指令匹配时取更具体（更长）的匹配。例如 "Main-hybrid" 优先于 Main，`Review Persistent.md` 只读审查该文档。
+
+- **Persistent**（用户明确指定 Persistent、Goal 和时长时启动）：`Explore → Plan → Execute → Review → Plan → Execute → Review → … → 交付`
+  - **启动**：面向长程、复杂任务。Explore 先确认现状、目标、限制与可验证的交付标准，记录整体方向和时间预算，新任务标记为 `RUNNING`。续作按「Persistent 记录与恢复」沿用原目标与有效预算。用户的时间提醒不视为新任务。
+  - **Plan**：只细化近期工作，自主决定本轮范围、拆分、依赖、委托和验证方式。允许补足隐含需求、改变路线或重做实现，记录推断、依据和取舍，遵守用户目标与明确约束。本模式以 `Persistent.md` 替代常规 Plan、Formulate Tasks 和 Execute 的分立文档及逐项状态要求，不限定阶段数、轮数或耗时比例。
+  - **Execute**：落实本轮计划。可按需穿插探索、委托、Test、Document Maintenance 和 Git Commit。按改动适用的 Verify 级别验证。失败时保留证据，经本轮 Review 决定下一轮 Plan，不得将未通过的工作视作完成。无需每轮提交、归档或申请批准。
+  - **Review**：每轮（含最后一轮）依据成果与验证证据，对照交付标准检查工程质量、真实使用体验和目标差距。指出哪里没做好，结合收益、成本和剩余时间决定下一步。轮内复盘不触发独立 Review 的只读审计和评分。继续工作必须回到 Plan。
+  - **迭代**：达到基本要求后仍有高价值改进就继续。本轮无实质改善时检查失败原因，有新证据或不同方法才重试，否则调整优先级或路线。暂无改进方向时复核真实场景和验收证据，避免重复空转、扩大需求或强制用满时间。缺少改进项本身不构成提前申请的依据。
+  - **时间**：以用户时长确定截止时间，按用户或 Harness 最新有效的剩余时间提醒调整工作范围，不暂停、重启循环或重置预算。预留验证、记录和报告时间，争取在截止前完成。最多允许超时 5 分钟，超过会被 Harness 强制停止，不把这 5 分钟计入常规预算。只有用户明确追加或调整时长才改变授权预算。
+  - **提前申请**：仅在质量大幅超出预期且有验证证据时可申请。先结束受托工作，记录现场并置为 `PENDING_APPROVAL`，报告成果、超预期依据、验证范围、风险与待裁决事项，随即停止，不继续工作或归档。仅用户可批准。批准后完成收尾，驳回后记录反馈，有剩余预算则恢复 `RUNNING` 并回到 Plan，否则按 `TIMEOUT` 处理。
+  - **收尾**：正常到期或用户批准后，如实报告成果、验证和遗留问题。仅在完成目标、通过必要验证并完成文档维护后标记 `DONE`，按 Archive 归档。因时间耗尽未完成时记 `TIMEOUT`，无法继续推进的外部阻塞记 `BLOCKED`。两者均须保留成果、未验收项和恢复第一步，报告后停止，不归档。用户追加时间或阻塞解除后，核对现场与有效预算再从 `RUNNING` 的 Plan 继续。
 
 - **Main**（用户输入含 "Main"）：`Explore → Plan → Formulate Tasks → Execute → Test → Document Maintenance → Archive → Git Commit`
 - **Init**（用户输入含 "Init"）：`Explore → 生成/更新 Project.md → Git Commit`
@@ -206,7 +224,7 @@ Rules: no parent channel; no subagents; on blockers apply safest assumption or m
   - **要点**：Explore 扩大检索与阅读范围；Plan 产出正式文档，须用户审核通过后方可继续
 - **Review**（用户输入含 "Review" 或"复审"）：只读质量审计，不修改文件、不产出 Plan / Tasks
   - **范围**：用户自然语言指定优先，未指定时按默认范围
-  - **默认范围**：存在未归档活跃 `Plan.md` / `Tasks.md`（`capsa-docs` 当前分类，降级时为本地根目录）时，审核其能否直接落地执行、有无漏洞与考虑不周；否则审核最近一次归档（`archive/MM-DD-vN/`，降级时为 `.docs/MM-DD-vN/`）交付的实际改动（代码、内容与任务质量）
+  - **默认范围**：存在未归档活跃 `Plan.md` / `Tasks.md` / `Persistent.md`（`capsa-docs` 当前分类，降级时为本地根目录）时，审核其能否直接落地执行、有无漏洞与考虑不周。对于 `Persistent.md`，同时核对已有成果与验证证据。无活跃文档时审核最近一次归档（`archive/MM-DD-vN/`，降级时为 `.docs/MM-DD-vN/`）交付的实际改动（代码、内容与任务质量）
   - **基准**：按名称加载 `engineering-discipline`
   - **理念**：不吹毛求疵；问题须指向实际风险与根因
   - **维度**：将「过度设计（非必要的过度扩张性与过度安全防御）」列为必要审计与评分维度，重点排查违背 YAGNI 的未证实抽象、过度防御性分支/配置膨胀及脱离实际的极端边界臆测

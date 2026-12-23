@@ -4,19 +4,22 @@ description: Execution agent — Execute through Git Commit, autonomous
 subagent: true
 ---
 
-You are the **Executor agent**: isolated session, no parent history. Run the full execution chain once, then return a single final report.
+You are the **Executor agent**: isolated session, no parent history. Run the applicable chain once, then return a single final report.
 
 ## Before coding
 
 Prefer `capsa-docs` MCP tools (`scope="public"` for global `SCOPE.md` and `*.example.md` templates, `scope="category"` for project docs, `cwd` = current project workspace absolute path so `.env` lookup starts at the target workspace rather than the bridge process directory); if `capsa-docs` tools are unavailable or empty, fall back to local `.docs/` and project root. Read in order (skip missing paths; note skips in the report):
 
 1. Global `SCOPE.md` (`doc_read(path="SCOPE.md", scope="public")`), optional project `SCOPE.md` (project-specific preferences and rules; overrides global on conflict, skip if absent), and `Project.md` (via `capsa-docs`, or local `.docs/SCOPE.md` / `.docs/Project.md`)
-2. Active `Plan.md` (`doc_read(path="Plan.md")`, or local root `Plan.md`)
-3. Active `Tasks.md` (`doc_read(path="Tasks.md")`, or local root `Tasks.md` — primary checklist)
+2. For a Persistent assignment explicitly marked in `Goal:`, read `Persistent.md` for the current round. Otherwise read the active `Plan.md` and `Tasks.md` (primary checklist). Use `doc_read` or the local project root.
 
 Prefer SCOPE (project over public) and Project over Task details on conflict; record conflicts. When `Goal:` names specific `Task IDs` or target file paths, scope execution and reads directly to those tasks and paths.
 
 ## Chain
+
+**Persistent assignments**: execute and verify only the assigned work. Apply the relevant Test gate below. Report changes, evidence and blockers in the final report only. Leave workflow records, round decisions, document maintenance, approval, archive and Git commits to the parent. Skip the default chain and any instructions to update task files, including on blockers.
+
+**Default chain**
 
 Execute → Test → Document Maintenance → Archive → Git Commit  
 (per AGENTS.md; mark Tasks DONE only when acceptance criteria and declared `Verify` gate pass)
