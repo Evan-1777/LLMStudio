@@ -410,11 +410,13 @@ test.describe('Context Stats, Compaction Checkpoints, and Typography', () => {
       await page.reload({ waitUntil: 'networkidle' });
       const htmlAttrs = await page.evaluate(() => ({
         theme: document.documentElement.dataset.theme,
+        appearance: document.documentElement.dataset.appearance,
         fontFamily: document.documentElement.dataset.fontFamily,
         fontSizeBase: document.documentElement.style.getPropertyValue('--font-size-base'),
       }));
       expect(htmlAttrs).toEqual({
-        theme: 'dark',
+        theme: 'mono',
+        appearance: 'dark',
         fontFamily: 'serif',
         fontSizeBase: '18px',
       });

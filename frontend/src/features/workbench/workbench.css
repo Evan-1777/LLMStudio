@@ -1598,6 +1598,12 @@
   font-weight: var(--ui-font-weight-semibold);
 }
 
+.wb-history__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .wb-history__body {
   flex: 1;
   min-height: 0;
@@ -2267,8 +2273,16 @@
   .wb-history .ui-icon-btn { min-width: 44px; }
 
   .wb-history__head {
-    gap: 4px;
-    padding-inline: 8px;
+    height: auto;
+    min-height: var(--panel-head-height);
+    flex-wrap: wrap;
+    column-gap: 4px;
+    row-gap: 8px;
+    padding: 8px 8px 4px;
+  }
+
+  .wb-history__actions {
+    margin-left: auto;
   }
 
   .wb-nav-row__actions,

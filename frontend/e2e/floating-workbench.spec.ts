@@ -52,12 +52,12 @@ test('keeps floating rails usable in both themes and at every drawer breakpoint'
       const snap = async (suffix = '') => {
         if (capture) await page.screenshot({ path: resolve('../temp', `workbench-${capture}-${width}-${mode}${suffix}.png`), animations: 'disabled' });
       };
-      if (width < 768) {
+      if (width < 840) {
         await expect(rail).toBeHidden();
         await left.click();
         await expect(rail).toBeVisible();
         await snap('-assistants');
-        if (!baseline) expect((await rail.boundingBox())!.x).toBeGreaterThanOrEqual(12);
+        if (!baseline) expect((await rail.boundingBox())!.x).toBeGreaterThanOrEqual(8);
         await page.keyboard.press('Escape');
         await expect(rail).toBeHidden();
         await expect(left).toBeFocused();
@@ -69,7 +69,7 @@ test('keeps floating rails usable in both themes and at every drawer breakpoint'
       await expect(history).toBeVisible();
       await page.getByRole('button', { name: /^工作记录/ }).click();
       await expect(page.getByRole('button', { name: new RegExp('^' + titles[1]) })).toBeVisible();
-      if (width < 768) {
+      if (width < 600) {
         await page.getByRole('button', { name: '管理话题' }).click();
         await page.getByRole('checkbox', { name: '选择 ' + titles[1] }).check();
         await expect(page.getByRole('checkbox', { name: '选择分区 工作记录' })).toHaveJSProperty('indeterminate', true);
@@ -78,7 +78,7 @@ test('keeps floating rails usable in both themes and at every drawer breakpoint'
       if (!baseline) {
         if (width < 1200) {
           const rightBox = (await history.boundingBox())!;
-          expect(width - rightBox.x - rightBox.width).toBeGreaterThanOrEqual(12);
+          expect(width - rightBox.x - rightBox.width).toBeGreaterThanOrEqual(8);
         }
         await expect(history).toHaveCSS('border-radius', '12px');
         await expect(history).toHaveCSS('transition-duration', '0s');
@@ -110,7 +110,7 @@ test('keeps floating rails usable in both themes and at every drawer breakpoint'
           }));
         });
         expect(minContrast).toBeGreaterThanOrEqual(4.5);
-        if (width < 768) {
+        if (width < 600) {
           const mainBox = (await page.locator('.wb-main').boundingBox())!;
           await expect(page.locator('.wb-main')).toHaveCSS('border-radius', '0px');
           expect(Math.round(mainBox.x)).toBe(0);
@@ -130,9 +130,9 @@ test('keeps floating rails usable in both themes and at every drawer breakpoint'
           const main = (await mainEl.boundingBox())!;
           const h = (await history.boundingBox())!;
           await expect(mainEl).toHaveCSS('border-radius', '12px');
-          expect(a.x).toBeGreaterThanOrEqual(12);
-          expect(main.x - a.x - a.width).toBeGreaterThanOrEqual(12);
-          expect(h.x - main.x - main.width).toBeGreaterThanOrEqual(12);
+          expect(a.x).toBeGreaterThanOrEqual(8);
+          expect(main.x - a.x - a.width).toBeGreaterThanOrEqual(8);
+          expect(h.x - main.x - main.width).toBeGreaterThanOrEqual(8);
           expect(Math.abs(a.y - main.y)).toBeLessThanOrEqual(1);
           expect(Math.abs(h.y - main.y)).toBeLessThanOrEqual(1);
           expect(Math.abs((a.y + a.height) - (main.y + main.height))).toBeLessThanOrEqual(1);
@@ -166,25 +166,25 @@ test('keeps floating rails usable in both themes and at every drawer breakpoint'
           await expect(rail).toBeHidden();
           const collapsedLeftMain = (await mainEl.boundingBox())!;
           expect(collapsedLeftMain.x).toBeLessThan(main.x);
-          expect(Math.abs(collapsedLeftMain.x - 12)).toBeLessThanOrEqual(1);
+          expect(Math.abs(collapsedLeftMain.x - 8)).toBeLessThanOrEqual(1);
 
           await right.click();
           await expect(history).toBeHidden();
           const collapsedBothMain = (await mainEl.boundingBox())!;
-          expect(Math.abs((collapsedBothMain.x + collapsedBothMain.width) - (width - 12))).toBeLessThanOrEqual(1);
+          expect(Math.abs((collapsedBothMain.x + collapsedBothMain.width) - (width - 8))).toBeLessThanOrEqual(1);
 
           await right.click();
           await left.click();
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      if (baseline && width < 768) await page.keyboard.press('Escape'); // exit management before closing drawer
+      if (baseline && width < 600) await page.keyboard.press('Escape'); // exit management before closing drawer
       if (width < 1200) {
         await page.keyboard.press('Escape');
         await expect(history).toBeHidden();
         await expect(right).toBeFocused();
       }
-      if (!baseline && width < 768) {
+      if (!baseline && width < 600) {
         // Verify compact top bar secondary menu & composer inline tool drawer in both light/dark + reduced motion.
         const moreBtn = page.getByRole('button', { name: '更多话题操作' });
         await expect(moreBtn).toBeVisible();
@@ -269,13 +269,13 @@ test('keeps settings floating dual-column stage aligned at desktop, tablet, and 
       const rail = page.locator('.st-rail');
       const main = page.locator('.st-main');
 
-      if (width >= 768) {
+      if (width >= 840) {
         await expect(rail).toHaveCSS('border-radius', '12px');
         await expect(main).toHaveCSS('border-radius', '12px');
         const railBox = (await rail.boundingBox())!;
         const mainBox = (await main.boundingBox())!;
-        expect(Math.abs(railBox.x - 12)).toBeLessThanOrEqual(1);
-        expect(Math.abs(mainBox.x - railBox.x - railBox.width - 12)).toBeLessThanOrEqual(1);
+        expect(Math.abs(railBox.x - 8)).toBeLessThanOrEqual(1);
+        expect(Math.abs(mainBox.x - railBox.x - railBox.width - 8)).toBeLessThanOrEqual(1);
         expect(Math.abs(railBox.y - mainBox.y)).toBeLessThanOrEqual(1);
         expect(Math.abs((railBox.y + railBox.height) - (mainBox.y + mainBox.height))).toBeLessThanOrEqual(1);
         const railHead = (await page.locator('.st-rail__head').boundingBox())!;
@@ -284,15 +284,21 @@ test('keeps settings floating dual-column stage aligned at desktop, tablet, and 
         expect(Math.abs(toolbar.height - 48)).toBeLessThanOrEqual(1);
         expect(Math.abs(railHead.y - toolbar.y)).toBeLessThanOrEqual(1);
       } else {
-        await expect(main).toHaveCSS('border-radius', '0px');
         const mainBox = (await main.boundingBox())!;
-        expect(Math.round(mainBox.x)).toBe(0);
-        expect(Math.round(mainBox.width)).toBe(width);
+        if (width < 600) {
+          await expect(main).toHaveCSS('border-radius', '0px');
+          expect(Math.round(mainBox.x)).toBe(0);
+          expect(Math.round(mainBox.width)).toBe(width);
+        } else {
+          await expect(main).toHaveCSS('border-radius', '12px');
+          expect(Math.abs(mainBox.x - 8)).toBeLessThanOrEqual(1);
+          expect(Math.abs(mainBox.width - (width - 16))).toBeLessThanOrEqual(1);
+        }
         await expect(rail).toBeHidden();
         await page.getByRole('button', { name: '打开设置分类' }).click();
         await expect(rail).toBeVisible();
         await expect(rail).toHaveCSS('border-radius', '12px');
-        expect((await rail.boundingBox())!.x).toBeGreaterThanOrEqual(12);
+        expect((await rail.boundingBox())!.x).toBeGreaterThanOrEqual(8);
         await page.keyboard.press('Escape');
         await expect(rail).toBeHidden();
       }

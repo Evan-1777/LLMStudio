@@ -47,6 +47,15 @@ test('keeps the desktop title band above workbench and settings at every breakpo
       await expect(history).toBeHidden();
     }
 
+    if (width < 840) {
+      await page.getByRole('button', { name: '切换助手栏' }).click();
+      await expect(page.locator('.wb-rail')).toBeVisible();
+      const openRailHead = (await page.locator('.wb-rail__head').boundingBox())!;
+      expect(openRailHead.y).toBeGreaterThanOrEqual(
+        titlebarBox.y + titlebarBox.height - 0.5,
+      );
+    }
+
     await page.getByRole('link', { name: '设置' }).click();
     await page.getByRole('button', { name: '外观与显示' }).click();
     await expect(page.getByRole('heading', { level: 1, name: '外观与显示' })).toBeVisible();

@@ -626,8 +626,13 @@
   .cg-controls {
     left: 8px;
     max-width: calc(100% - 16px);
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 2px;
     padding: 4px;
+  }
+  .cg-controls > .cg-controls__divider {
+    display: none;
   }
   .cg-controls > .cg-controls__fit {
     width: auto;

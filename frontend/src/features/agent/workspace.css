@@ -246,11 +246,6 @@
 }
 
 @media (any-pointer: coarse) {
-  .wb-history__head.ws-history-head {
-    gap: 4px;
-    padding-inline: 8px;
-  }
-
   .ws-toolbar { gap: 4px; }
 
   .ws-tree-row__actions {

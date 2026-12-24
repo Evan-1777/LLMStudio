@@ -851,7 +851,7 @@ export function ConversationSidebar({
               ) : (
                 <span>话题</span>
               )}
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              <div className="wb-history__actions">
                 {rightPanelTab === 'files' && canBrowseWorkspace ? (
                   <>
                     <IconButton
