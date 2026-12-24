@@ -57,6 +57,14 @@ test('keeps the desktop title band above workbench and settings at every breakpo
     }
 
     await page.getByRole('link', { name: '设置' }).click();
+    if (width < 840) {
+      await page.getByRole('button', { name: '打开设置分类' }).click();
+      await expect(page.locator('.st-rail')).toBeVisible();
+      const openSettingsRailHead = (await page.locator('.st-rail__head').boundingBox())!;
+      expect(openSettingsRailHead.y).toBeGreaterThanOrEqual(
+        titlebarBox.y + titlebarBox.height - 0.5,
+      );
+    }
     await page.getByRole('button', { name: '外观与显示' }).click();
     await expect(page.getByRole('heading', { level: 1, name: '外观与显示' })).toBeVisible();
     const settingsToolbar = (await page.locator('.st-toolbar').boundingBox())!;
@@ -65,7 +73,11 @@ test('keeps the desktop title band above workbench and settings at every breakpo
     );
     await expect(page.getByTestId('desktop-titlebar')).toHaveCount(1);
 
-    await page.getByRole('button', { name: '返回工作台' }).click();
+    if (width < 840) {
+      await page.getByRole('button', { name: '关闭设置' }).click();
+    } else {
+      await page.getByRole('button', { name: '返回工作台' }).click();
+    }
     await expect(page.getByLabel('消息输入框')).toBeVisible();
   }
 
