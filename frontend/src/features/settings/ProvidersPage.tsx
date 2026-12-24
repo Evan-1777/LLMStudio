@@ -10,9 +10,9 @@ import {
   Icon,
   IconButton,
   Input,
-  LoadingSpinner,
   Modal,
   Select,
+  SkeletonList,
   Switch,
 } from '../../components/ui';
 import { useRowDrag } from '../../components/ui/useRowDrag';
@@ -302,7 +302,9 @@ export function ProvidersPage() {
   if (resources.loading.providers && providers.length === 0) {
     return (
       <div className="st-scroll">
-        <LoadingSpinner label="正在加载模型服务" />
+        <div className="st-container">
+          <SkeletonList rows={4} rowHeight={56} label="正在加载模型服务" />
+        </div>
       </div>
     );
   }
@@ -367,6 +369,16 @@ export function ProvidersPage() {
         </div>
 
         <div ref={listRef} className="st-provider-scroll">
+          {filtered.length === 0 ? (
+            <EmptyState
+              title="无匹配供应商"
+              action={
+                <Button size="sm" variant="ghost" onClick={() => setSearch('')}>
+                  清空筛选
+                </Button>
+              }
+            />
+          ) : null}
           {filtered.map((p, index) => {
             const active = p.id === selectedProvider?.id;
             const initial = p.name.trim().charAt(0).toUpperCase() || '?';
@@ -393,10 +405,12 @@ export function ProvidersPage() {
                   </span>
                   <span className="st-provider-meta">
                     <span className="st-provider-name">{p.name}</span>
-                    <span className="st-provider-sub">{p.models.length} 个模型</span>
+                    <span className="st-provider-sub">
+                      <span>{p.models.length} 个模型</span>
+                      {p.localRequest ? <span className="st-badge st-badge--accent">本地</span> : null}
+                      {!p.enabled ? <span className="st-badge st-badge--muted">停用</span> : null}
+                    </span>
                   </span>
-                  {p.localRequest ? <span className="st-badge st-badge--accent">本地</span> : null}
-                  {!p.enabled ? <span className="st-badge st-badge--muted">停用</span> : null}
                 </button>
                 <Dropdown
                   align="end"

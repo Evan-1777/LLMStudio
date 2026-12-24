@@ -8,6 +8,7 @@ export interface ModalProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   wide?: boolean;
+  confirm?: boolean;
   busy?: boolean;
   children: ReactNode;
   footer?: ReactNode;
@@ -19,6 +20,7 @@ export function Modal({
   onOpenChange,
   title,
   wide = false,
+  confirm = false,
   busy = false,
   children,
   footer,
@@ -63,7 +65,7 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="ui-dialog-overlay" />
         <Dialog.Content
-          className={`ui-dialog-content ${wide ? 'ui-dialog-content--wide' : ''}`.trim()}
+          className={`ui-dialog-content ${wide ? 'ui-dialog-content--wide' : ''} ${confirm ? 'ui-dialog-content--confirm' : ''}`.trim()}
           aria-busy={busy || undefined}
           aria-describedby={description ? undefined : undefined}
           onEscapeKeyDown={(e) => {
@@ -132,6 +134,7 @@ export function ConfirmDialog({
     <Modal
       open={open}
       busy={busy}
+      confirm
       onOpenChange={(next) => {
         if (!busy) onOpenChange(next);
       }}
@@ -157,7 +160,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ui-text-secondary)' }}>
         {message}
       </p>
     </Modal>

@@ -127,14 +127,16 @@ test.describe('Setup, Settings, Provider Discovery, and Persistence', () => {
     // 6. Appearance & About.
     await page.getByRole('button', { name: '外观与显示' }).click();
     await page.getByRole('radio', { name: '深色' }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', 'dark');
 
     await page.getByRole('button', { name: '关于' }).click();
     await expect(page.getByText('已启用')).toBeVisible();
 
     // Reload preserves all saved settings and backend entities.
     await page.reload({ waitUntil: 'networkidle' });
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', 'dark');
 
     await page.getByRole('button', { name: '模型服务' }).click();
     await page.getByRole('button', { name: /^Mock Provider Renamed/ }).click();

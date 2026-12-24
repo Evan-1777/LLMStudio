@@ -7,6 +7,7 @@ import {
   Icon,
   IconButton,
   Input,
+  PrecisionSlider,
   SegmentedControl,
   Switch,
 } from '../../components/ui';
@@ -15,6 +16,7 @@ import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   PRESET_ACCENT_COLORS,
+  pickReadableForeground,
   type ChatDisplayMode,
   type FontFamily,
   type ThemeMode,
@@ -131,8 +133,6 @@ export function AppearancePage() {
   return (
     <div className="st-scroll">
       <div className="st-container">
-        <h2 className="st-section-title">外观与显示</h2>
-
         {settingsNotice ? (
           <ErrorBanner
             message={settingsNotice}
@@ -226,7 +226,10 @@ export function AppearancePage() {
                       className={`st-swatch ${
                         active ? 'st-swatch--active' : ''
                       }`.trim()}
-                      style={{ backgroundColor: swatchHex }}
+                      style={{
+                        backgroundColor: swatchHex,
+                        color: pickReadableForeground(swatchHex),
+                      }}
                       onClick={() =>
                         void updatePreferences({ seedColorValue: preset.value })
                       }
@@ -338,21 +341,21 @@ export function AppearancePage() {
             <div className="st-row--inline">
               <span className="st-row__label--plain">字体大小</span>
               <div className="st-font-size-controls">
-                <input
-                  type="range"
-                  className="st-range st-font-size-range"
-                  aria-label="字体大小"
-                  min={FONT_SIZE_MIN}
-                  max={FONT_SIZE_MAX}
-                  step={1}
-                  value={settings.fontSize}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isInteger(n)) {
-                      void updatePreferences({ fontSize: n });
-                    }
-                  }}
-                />
+                <div className="st-font-size-range">
+                  <PrecisionSlider
+                    ariaLabel="字体大小"
+                    min={FONT_SIZE_MIN}
+                    max={FONT_SIZE_MAX}
+                    step={1}
+                    defaultValue={FONT_SIZE_DEFAULT}
+                    value={settings.fontSize}
+                    onChange={(n) => {
+                      if (Number.isInteger(n)) {
+                        void updatePreferences({ fontSize: n });
+                      }
+                    }}
+                  />
+                </div>
                 <div className="st-font-size-stepper">
                   <IconButton
                     size="sm"
@@ -535,7 +538,7 @@ export function AppearancePage() {
                 行数阈值
               </label>
               <div className="st-row__control">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="st-line-limit-controls">
                   <Input
                     id="appearance-line-limit"
                     type="number"
@@ -546,16 +549,18 @@ export function AppearancePage() {
                     onChange={(e) => handleLineChange(e.target.value)}
                     style={{ width: 100 }}
                   />
-                  <input
-                    type="range"
-                    className="st-range"
-                    aria-label="行数阈值滑块"
-                    min={4}
-                    max={200}
-                    disabled={!settings.autoCollapseEnabled}
-                    value={settings.collapseLineThreshold}
-                    onChange={(e) => handleLineChange(e.target.value)}
-                  />
+                  <div className="st-line-limit-slider">
+                    <PrecisionSlider
+                      ariaLabel="行数阈值滑块"
+                      min={4}
+                      max={200}
+                      step={1}
+                      defaultValue={24}
+                      disabled={!settings.autoCollapseEnabled}
+                      value={settings.collapseLineThreshold}
+                      onChange={(n) => handleLineChange(String(n))}
+                    />
+                  </div>
                 </div>
                 {lineError ? (
                   <span className="ui-field__error" role="alert">

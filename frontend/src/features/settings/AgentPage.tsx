@@ -34,7 +34,6 @@ export function AgentPage() {
   return (
     <div className="st-scroll">
       <div className="st-container">
-        <h2 className="st-section-title">Agent</h2>
         <section>
           <h3 className="st-subhead">工作台</h3>
           <div className="st-group">

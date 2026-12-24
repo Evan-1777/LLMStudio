@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { GatewayClient, GatewayError } from '../core/gateway';
 import {
+  FONT_OVERRIDE_STACKS,
   clearLegacyPreferences,
   defaultAppPreferences,
   normalizeServerPreferences,
   normalizeSettings,
   pickAppPreferences,
   readLegacyPreferences,
-  resolveAccentColors,
+  resolveAccentOverrideTokens,
   saveConnectionSettings,
   writeThemeHint,
   type AppPreferenceKey,
@@ -71,16 +72,61 @@ export function usePreferencesManager({
 
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = resolvedTheme;
-    const accent = resolveAccentColors(settings.seedColorValue)[resolvedTheme];
-    root.style.setProperty('--accent', accent);
+    root.dataset.theme = 'mono';
+    if (settings.themeMode === 'light') {
+      root.dataset.appearance = 'light';
+      root.classList.remove('dark');
+    } else if (settings.themeMode === 'dark') {
+      root.dataset.appearance = 'dark';
+      root.classList.add('dark');
+    } else {
+      root.removeAttribute('data-appearance');
+      root.classList.remove('dark');
+    }
+
+    const override = resolveAccentOverrideTokens(
+      settings.seedColorValue,
+      resolvedTheme,
+    );
+    if (override) {
+      root.style.setProperty('--ui-override-accent', override.accent);
+      root.style.setProperty('--ui-override-accent-hover', override.hover);
+      root.style.setProperty('--ui-override-accent-soft', override.soft);
+      root.style.setProperty('--ui-override-accent-text', override.text);
+      root.style.setProperty('--ui-override-accent-contrast', override.contrast);
+    } else {
+      root.style.removeProperty('--ui-override-accent');
+      root.style.removeProperty('--ui-override-accent-hover');
+      root.style.removeProperty('--ui-override-accent-soft');
+      root.style.removeProperty('--ui-override-accent-text');
+      root.style.removeProperty('--ui-override-accent-contrast');
+    }
+
     root.dataset.fontFamily = settings.fontFamily;
+    const customPrefix = root.style.getPropertyValue('--font-custom').trim();
+    if (settings.fontFamily === 'system') {
+      if (customPrefix) {
+        const stack = `${customPrefix} "Google Sans Flex", "HarmonyOS Sans SC", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
+        root.style.setProperty('--ui-override-font-sans', stack);
+        root.style.setProperty('--ui-override-font-display', stack);
+      } else {
+        root.style.removeProperty('--ui-override-font-sans');
+        root.style.removeProperty('--ui-override-font-display');
+      }
+    } else {
+      const baseStack = FONT_OVERRIDE_STACKS[settings.fontFamily];
+      const stack = customPrefix ? `${customPrefix} ${baseStack}` : baseStack;
+      root.style.setProperty('--ui-override-font-sans', stack);
+      root.style.setProperty('--ui-override-font-display', stack);
+    }
+
     root.style.setProperty('--font-size-base', `${settings.fontSize}px`);
   }, [
     resolvedTheme,
     settings.fontFamily,
     settings.fontSize,
     settings.seedColorValue,
+    settings.themeMode,
   ]);
 
   const updateSettings = useCallback(

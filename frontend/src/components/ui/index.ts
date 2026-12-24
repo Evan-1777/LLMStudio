@@ -1,6 +1,7 @@
 export { Avatar, AvatarField, type AvatarKind } from './Avatar';
 export { Button, type ButtonProps } from './Button';
 export {
+  CapsuleTabs,
   Field,
   Input,
   SegmentedControl,
@@ -20,5 +21,13 @@ export {
   type ModalProps,
 } from './Modal';
 export { Dropdown, DropdownItem, DropdownSeparator, Popover } from './Popover';
-export { EmptyState, ErrorBanner, LoadingSpinner } from './StateViews';
+export { PrecisionSlider, type PrecisionSliderProps } from './PrecisionSlider';
+export {
+  EmptyState,
+  ErrorBanner,
+  LoadingSpinner,
+  SkeletonLine,
+  SkeletonList,
+} from './StateViews';
 export { Switch, type SwitchProps } from './Switch';
+export { Tooltip, type TooltipProps } from './Tooltip';

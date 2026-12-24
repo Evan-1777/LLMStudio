@@ -107,6 +107,8 @@ describe('SettingsLayout, ConnectionPage, AppearancePage, and AboutPage', () => 
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-appearance');
+    document.documentElement.classList.remove('dark');
   });
 
   it('navigates all 6 sections, guards dirty connection draft, tests without overwriting, and displays real health version on About', async () => {
@@ -202,17 +204,20 @@ describe('SettingsLayout, ConnectionPage, AppearancePage, and AboutPage', () => 
     // Appearance: system theme tracks OS changes, accent color & thresholds persist and validate.
     await user.click(screen.getByRole('button', { name: '外观与显示' }));
     await screen.findByRole('heading', { level: 1, name: '外观与显示' });
-    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('mono');
+    expect(document.documentElement.dataset.appearance).toBeUndefined();
 
     act(() => {
       mm.setDark(true);
     });
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(document.documentElement.dataset.theme).toBe('mono');
+      expect(document.documentElement.dataset.appearance).toBeUndefined();
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
     });
 
     await user.click(screen.getByRole('radio', { name: '浅色' }));
-    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.appearance).toBe('light');
 
     await user.click(screen.getByRole('radio', { name: 'Forest Teal' }));
     await user.click(screen.getByRole('radio', { name: '信息流模式' }));

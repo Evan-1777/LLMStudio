@@ -6,6 +6,7 @@ import {
   Field,
   IconButton,
   Input,
+  PrecisionSlider,
   Textarea,
 } from '../../components/ui';
 import { GatewayError } from '../../core/gateway';
@@ -206,21 +207,26 @@ export function SessionInspector({
           </label>
           <output
             htmlFor="session-temp-range"
-            style={{ fontSize: 12, color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}
+            style={{
+              fontSize: 12,
+              fontFamily: 'var(--ui-font-mono)',
+              color: 'var(--ui-text-secondary)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
           >
             {tempEnabled ? temperature.toFixed(1) : '继承'}
           </output>
         </div>
-        <input
+        <PrecisionSlider
           id="session-temp-range"
-          type="range"
-          className="wb-range"
-          min="0"
-          max="2"
-          step="0.1"
+          ariaLabel="Temperature"
+          min={0}
+          max={2}
+          step={0.1}
+          defaultValue={1}
           value={temperature}
           disabled={!tempEnabled || isBusy || saving}
-          onChange={(e) => setTemperature(Number(e.target.value))}
+          onChange={setTemperature}
         />
       </div>
 

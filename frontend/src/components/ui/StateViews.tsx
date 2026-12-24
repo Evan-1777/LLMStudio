@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Icon, IconButton, type IconName } from './Icon';
+import { Button } from './Button';
+import { Icon, type IconName } from './Icon';
 
 export function LoadingSpinner({
   label,
@@ -19,11 +20,60 @@ export function LoadingSpinner({
         aria-hidden="true"
       />
       {label ? (
-        <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+        <span style={{ fontSize: 13, color: 'var(--ui-text-secondary)' }}>
           {label}
         </span>
       ) : null}
     </span>
+  );
+}
+
+export function SkeletonLine({
+  width = '100%',
+  height = 14,
+}: {
+  width?: string | number;
+  height?: number;
+}) {
+  return (
+    <span
+      className="ui-skeleton"
+      aria-hidden="true"
+      style={{ width, height }}
+    />
+  );
+}
+
+export function SkeletonList({
+  rows = 4,
+  rowHeight = 40,
+  label = '加载中',
+}: {
+  rows?: number;
+  rowHeight?: number;
+  label?: string;
+}) {
+  const widths = ['78%', '62%', '86%', '54%', '72%', '68%'];
+  return (
+    <div
+      className="ui-skeleton-list"
+      role="status"
+      aria-label={label}
+      aria-busy="true"
+    >
+      {Array.from({ length: rows }, (_, i) => (
+        <div
+          key={i}
+          className="ui-skeleton-row"
+          style={{ minHeight: rowHeight }}
+        >
+          <span className="ui-skeleton" style={{ width: widths[i % widths.length], height: 12 }} />
+          {rowHeight >= 48 ? (
+            <span className="ui-skeleton" style={{ width: '42%', height: 10 }} />
+          ) : null}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -38,7 +88,7 @@ export function EmptyState({
 }) {
   return (
     <div className="ui-empty-state">
-      {icon ? <Icon name={icon} size={28} /> : null}
+      {icon ? <Icon name={icon} size={24} className="ui-empty-state__icon" /> : null}
       <h2 className="ui-empty-state__title">{title}</h2>
       {action}
     </div>
@@ -56,13 +106,15 @@ export function ErrorBanner({
 }) {
   return (
     <div className="ui-banner-error" role="alert">
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <span className="ui-banner-error__text">
         <Icon name="warning" size={16} />
         <span>{message}</span>
       </span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span className="ui-banner-error__actions">
         {onRetry ? (
-          <IconButton icon="refresh" size="sm" label="重试" onClick={onRetry} />
+          <Button size="sm" variant="ghost" onClick={onRetry}>
+            重试
+          </Button>
         ) : null}
         {action}
       </span>

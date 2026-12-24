@@ -213,7 +213,7 @@ export function buildSandboxedSrcDoc(
     margin: 0;
     padding: 0;
     background: transparent;
-    color: ${isDark ? '#f5f5f7' : '#1d1d1f'};
+    color: ${isDark ? 'oklch(95% 0.004 265)' : 'oklch(23% 0.012 265)'};
     color-scheme: ${isDark ? 'dark' : 'light'};
     box-sizing: border-box;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;

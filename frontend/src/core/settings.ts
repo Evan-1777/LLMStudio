@@ -137,13 +137,21 @@ export const PRESET_ACCENT_COLORS: readonly {
   lightHex: string;
   darkHex: string;
 }[] = [
-  { value: 0xff007aff, label: 'Apple Blue', lightHex: '#007AFF', darkHex: '#409CFF' },
-  { value: 0xff3f5f90, label: 'Slate Blue', lightHex: '#3F5F90', darkHex: '#6B8EC4' },
-  { value: 0xff2d6a4f, label: 'Forest Teal', lightHex: '#2D6A4F', darkHex: '#52B788' },
-  { value: 0xff6750a4, label: 'Violet', lightHex: '#6750A4', darkHex: '#9A82DB' },
-  { value: 0xff9c4221, label: 'Terracotta', lightHex: '#9C4221', darkHex: '#E07A5F' },
-  { value: 0xff475569, label: 'Graphite', lightHex: '#475569', darkHex: '#94A3B8' },
+  { value: DEFAULT_APPLE_BLUE, label: '简约黑白', lightHex: '#202229', darkHex: '#e7e8ec' },
+  { value: 0xff007aff, label: 'Apple Blue', lightHex: '#0062CC', darkHex: '#4D9FFF' },
+  { value: 0xff3f5f90, label: 'Slate Blue', lightHex: '#35517C', darkHex: '#7BA0D4' },
+  { value: 0xff2d6a4f, label: 'Forest Teal', lightHex: '#265D45', darkHex: '#5FC295' },
+  { value: 0xff6750a4, label: 'Violet', lightHex: '#5B4692', darkHex: '#A690E3' },
+  { value: 0xff9c4221, label: 'Terracotta', lightHex: '#923B1B', darkHex: '#E8886F' },
+  { value: 0xff475569, label: 'Graphite', lightHex: '#3F4C5E', darkHex: '#9FB0C4' },
 ];
+
+export const FONT_OVERRIDE_STACKS: Record<Exclude<FontFamily, 'system'>, string> = {
+  sans: '"Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", sans-serif',
+  serif: '"New York", "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "SimSun", serif',
+  kai: '"LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif',
+  mono: '"JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Noto Sans SC", monospace',
+};
 
 export interface AppSettings {
   // Browser connection info: required before the gateway can be reached.
@@ -729,4 +737,72 @@ export function resolveAccentColors(seedColorValue: number): {
   }
   const hex = `#${(normalized & 0xffffff).toString(16).padStart(6, '0')}`;
   return { light: hex, dark: hex };
+}
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return 0;
+  const toLinear = (channel: number) => {
+    const s = channel / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = toLinear(parseInt(clean.slice(0, 2), 16));
+  const g = toLinear(parseInt(clean.slice(2, 4), 16));
+  const b = toLinear(parseInt(clean.slice(4, 6), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(lumA: number, lumB: number): number {
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+const DARK_INK_HEX = '#14161a';
+const LIGHT_INK_HEX = '#fbfcfd';
+const DARK_INK_LUM = relativeLuminance(DARK_INK_HEX);
+const LIGHT_INK_LUM = relativeLuminance(LIGHT_INK_HEX);
+
+export function pickReadableForeground(hex: string): string {
+  const lum = relativeLuminance(hex);
+  return contrastRatio(lum, DARK_INK_LUM) >= contrastRatio(lum, LIGHT_INK_LUM)
+    ? DARK_INK_HEX
+    : LIGHT_INK_HEX;
+}
+
+export interface AccentOverrideTokens {
+  accent: string;
+  hover: string;
+  soft: string;
+  text: string;
+  contrast: string;
+}
+
+/**
+ * Computes --ui-override-accent* tokens for non-default swatches.
+ * Returns null for the default mono sentinel so tokens.css keeps its pure
+ * neutral monochrome accent without overriding.
+ */
+export function resolveAccentOverrideTokens(
+  seedColorValue: number,
+  appearance: 'light' | 'dark',
+): AccentOverrideTokens | null {
+  const normalized = seedColorValue >>> 0;
+  if (normalized === DEFAULT_APPLE_BLUE) {
+    return null;
+  }
+  const accent = resolveAccentColors(normalized)[appearance];
+  const isLight = appearance === 'light';
+  const contrast = pickReadableForeground(accent);
+  return {
+    accent,
+    hover: isLight
+      ? `color-mix(in oklch, ${accent} 88%, black)`
+      : `color-mix(in oklch, ${accent} 88%, white)`,
+    soft: isLight
+      ? `color-mix(in oklch, ${accent} 12%, transparent)`
+      : `color-mix(in oklch, ${accent} 22%, transparent)`,
+    text: accent,
+    contrast,
+  };
 }

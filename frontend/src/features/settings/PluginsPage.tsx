@@ -9,7 +9,7 @@ import {
   Icon,
   IconButton,
   Input,
-  LoadingSpinner,
+  SkeletonList,
   Switch,
 } from '../../components/ui';
 import type { SearchEngineView } from '../../core/types';
@@ -308,7 +308,9 @@ export function PluginsPage() {
   if (resources.loading.plugins && searchEngines.length === 0) {
     return (
       <div className="st-scroll">
-        <LoadingSpinner label="正在加载插件配置" />
+        <div className="st-container">
+          <SkeletonList rows={3} rowHeight={72} label="正在加载插件配置" />
+        </div>
       </div>
     );
   }

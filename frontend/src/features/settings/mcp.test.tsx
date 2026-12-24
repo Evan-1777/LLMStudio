@@ -194,7 +194,7 @@ describe('McpPage and McpEditor', () => {
     await waitFor(() => {
       expect(screen.getByText('暂无 MCP 配置')).toBeInTheDocument();
     });
-    expect(screen.getByRole('heading', { name: 'MCP 配置' })).toBeInTheDocument();
+    expect(screen.getByText('服务列表')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /测试/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/工具列表/)).not.toBeInTheDocument();
     expect(screen.queryByText(/已连接/)).not.toBeInTheDocument();

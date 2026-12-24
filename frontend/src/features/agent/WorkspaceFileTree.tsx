@@ -19,6 +19,7 @@ import {
   Icon,
   IconButton,
   LoadingSpinner,
+  SkeletonList,
 } from '../../components/ui';
 import { GatewayError, type GatewayClient } from '../../core/gateway';
 import type {
@@ -1121,9 +1122,7 @@ export function WorkspaceFileTree({
           </Dropdown>, document.body,
         )}
         {rootLoading && !rootState && !isSearching ? (
-          <div className="ws-tree-state">
-            <LoadingSpinner label="加载工作区文件" />
-          </div>
+          <SkeletonList rows={6} rowHeight={32} label="加载工作区文件" />
         ) : rootUnconfigured ? (
           <div className="ws-tree-state">
             <EmptyState

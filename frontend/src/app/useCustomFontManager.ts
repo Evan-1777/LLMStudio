@@ -52,7 +52,21 @@ export function useCustomFontManager({
       document.fonts.delete(face);
       customFontFaceRef.current = null;
     }
-    document.documentElement.style.removeProperty('--font-custom');
+    const root = document.documentElement;
+    root.style.removeProperty('--font-custom');
+    const family = root.dataset.fontFamily;
+    if (!family || family === 'system') {
+      root.style.removeProperty('--ui-override-font-sans');
+      root.style.removeProperty('--ui-override-font-display');
+    } else {
+      const current = root.style.getPropertyValue('--ui-override-font-sans');
+      const prefix = `"${CUSTOM_FONT_FAMILY}", `;
+      if (current.startsWith(prefix)) {
+        const stripped = current.slice(prefix.length);
+        root.style.setProperty('--ui-override-font-sans', stripped);
+        root.style.setProperty('--ui-override-font-display', stripped);
+      }
+    }
   }, []);
 
   const attachCustomFontFace = useCallback(
@@ -60,10 +74,15 @@ export function useCustomFontManager({
       detachCustomFontFace();
       document.fonts.add(face);
       customFontFaceRef.current = face;
-      document.documentElement.style.setProperty(
-        '--font-custom',
-        `"${CUSTOM_FONT_FAMILY}", `,
-      );
+      const root = document.documentElement;
+      const prefix = `"${CUSTOM_FONT_FAMILY}", `;
+      root.style.setProperty('--font-custom', prefix);
+      const base =
+        root.style.getPropertyValue('--ui-override-font-sans').trim() ||
+        '"Google Sans Flex", "HarmonyOS Sans SC", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      const nextStack = base.startsWith(prefix) ? base : `${prefix}${base}`;
+      root.style.setProperty('--ui-override-font-sans', nextStack);
+      root.style.setProperty('--ui-override-font-display', nextStack);
     },
     [detachCustomFontFace],
   );

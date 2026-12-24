@@ -9,8 +9,8 @@ import {
   Icon,
   IconButton,
   Input,
-  LoadingSpinner,
   SegmentedControl,
+  SkeletonList,
   Switch,
 } from '../../components/ui';
 import type { MCPServerConfig, MCPServerTestResult, TopicScope } from '../../core/types';
@@ -225,7 +225,9 @@ export function McpPage() {
   if (resources.loading.plugins && mcpServers.length === 0 && !cloudOffline) {
     return (
       <div className="st-scroll">
-        <LoadingSpinner label="正在加载 MCP 配置" />
+        <div className="st-container">
+          <SkeletonList rows={4} rowHeight={56} label="正在加载 MCP 配置" />
+        </div>
       </div>
     );
   }
@@ -235,7 +237,7 @@ export function McpPage() {
       <div className="st-container">
         <div className="st-section-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h2 className="st-section-title">MCP 配置</h2>
+            <span className="st-subhead" style={{ margin: 0 }}>服务列表</span>
             <span className="st-badge">{mcpServers.length}</span>
             {isDesktop ? (
               <SegmentedControl<TopicScope>

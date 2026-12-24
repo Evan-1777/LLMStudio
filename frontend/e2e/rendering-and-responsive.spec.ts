@@ -394,7 +394,9 @@ test.describe('Rendering, HTML Sandbox Isolation, and Responsive Navigation', ()
 
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+      await expect(page.locator('html')).not.toHaveAttribute('data-appearance', /.+/);
+      await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
       await expect(page.locator('.wb-composer')).toHaveCSS('transition-duration', '0s');
       await expect(page.locator('.wb-send-btn')).toHaveCSS('transform', 'none');
       for (const vp of [

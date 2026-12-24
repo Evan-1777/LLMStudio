@@ -163,8 +163,8 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
           <Button variant="secondary" onClick={handleTest} disabled={submitting}>
             测试连接
           </Button>
-          <Button type="submit" variant="primary" disabled={submitting}>
-            {submitting ? '连接中...' : '连接'}
+          <Button type="submit" variant="primary" loading={submitting}>
+            连接
           </Button>
         </div>
       </form>

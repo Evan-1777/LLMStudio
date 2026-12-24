@@ -238,7 +238,9 @@ describe('AppProvider, ConnectionGate, and Routing', () => {
     );
 
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(document.documentElement.dataset.theme).toBe('mono');
+      expect(document.documentElement.dataset.appearance).toBe('dark');
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
     });
 
     const healthCalls = () =>
@@ -249,7 +251,8 @@ describe('AppProvider, ConnectionGate, and Routing', () => {
 
     await user.click(screen.getByRole('radio', { name: '浅色' }));
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe('light');
+      expect(document.documentElement.dataset.appearance).toBe('light');
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
     });
 
     // A single field is submitted, without reconnecting the gateway.
@@ -267,7 +270,7 @@ describe('AppProvider, ConnectionGate, and Routing', () => {
     await waitFor(() => {
       expect(screen.getByText(/设置保存失败/)).toBeInTheDocument();
     });
-    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.appearance).toBe('light');
   });
 
   it('imports legacy browser preferences once and keeps a first-paint theme hint', async () => {
@@ -347,7 +350,8 @@ describe('AppProvider, ConnectionGate, and Routing', () => {
     expect(importAuthorized).toBe(true);
     // The imported values are authoritative and the browser copy is gone.
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(document.documentElement.dataset.theme).toBe('mono');
+      expect(document.documentElement.dataset.appearance).toBe('dark');
     });
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
     expect(readThemeHint('/')).toEqual({

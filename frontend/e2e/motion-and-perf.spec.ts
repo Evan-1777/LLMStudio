@@ -162,7 +162,8 @@ test.describe('Motion transitions, reduced-motion, 5s slow network feedback, and
     await page.getByRole('link', { name: '设置' }).click();
     await page.getByRole('button', { name: '外观与显示' }).click();
     await page.getByRole('radio', { name: '深色' }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', 'dark');
 
     // Reduced-motion check: spinner & overlays must disable animations & displacements.
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });

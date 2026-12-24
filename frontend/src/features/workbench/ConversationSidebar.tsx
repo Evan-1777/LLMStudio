@@ -950,32 +950,18 @@ export function ConversationSidebar({
                         value: 'local',
                         ariaLabel: '本地话题',
                         title: '本地话题',
-                        label: (
-                          <>
-                            <Icon name="hardDrive" size={14} />
-                            {resources.localConversations.length > 0 ? (
-                              <span className="wb-scope-count">
-                                {resources.localConversations.length}
-                              </span>
-                            ) : null}
-                          </>
-                        ),
+                        count: resources.localConversations.length,
+                        label: <Icon name="hardDrive" size={16} />,
                       },
                       {
                         value: 'cloud',
                         ariaLabel: '云端话题',
                         title: '云端话题',
-                        label: (
-                          <>
-                            <Icon name="cloud" size={14} />
-                            {cloudConnectionState === 'connected' &&
-                            resources.cloudConversations.length > 0 ? (
-                              <span className="wb-scope-count">
-                                {resources.cloudConversations.length}
-                              </span>
-                            ) : null}
-                          </>
-                        ),
+                        count:
+                          cloudConnectionState === 'connected'
+                            ? resources.cloudConversations.length
+                            : undefined,
+                        label: <Icon name="cloud" size={16} />,
                       },
                     ]}
                   />

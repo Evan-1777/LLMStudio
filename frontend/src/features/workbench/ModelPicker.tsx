@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Icon, Input, Popover } from '../../components/ui';
+import { Icon, Input, Popover, PrecisionSlider } from '../../components/ui';
 import type { ModelConfig, ProviderConfig, ReasoningEffort } from '../../core/types';
 
 export interface SelectedModelRef {
@@ -286,61 +286,43 @@ export function ModelPicker({
         </div>
 
         <div className="wb-reasoning">
-          <div className="wb-reasoning__head">
-            <label htmlFor={effortInputId}>Reasoning</label>
-            <output htmlFor={effortInputId} aria-hidden="true">
-              {activeEffortLabel}
-            </output>
-          </div>
-          <div
-            className="wb-effort-control"
-            style={{
-              ['--effort-progress' as string]: `${activeEffortIndex * 20}%`,
+          <PrecisionSlider
+            id={effortInputId}
+            label="Reasoning"
+            ariaLabel="Reasoning"
+            ariaValueText={activeEffortLabel}
+            min={0}
+            max={REASONING_EFFORT_OPTIONS.length - 1}
+            step={1}
+            defaultValue={0}
+            value={activeEffortIndex}
+            formatValue={() => activeEffortLabel}
+            disabled={disabled || savingEffort}
+            onPointerDown={() => {
+              clearPointerListeners();
+              pointerDownRef.current = true;
+              latestPreviewRef.current = null;
+              const onUp = () => finishPointerDrag();
+              window.addEventListener('pointerup', onUp, { once: true });
+              window.addEventListener('pointercancel', onUp, { once: true });
+              pointerCleanupRef.current = () => {
+                window.removeEventListener('pointerup', onUp);
+                window.removeEventListener('pointercancel', onUp);
+              };
             }}
-          >
-            <div className="wb-effort-track" aria-hidden="true">
-              {REASONING_EFFORT_OPTIONS.map((item) => (
-                <i key={item.value} />
-              ))}
-            </div>
-            <input
-              id={effortInputId}
-              type="range"
-              min={0}
-              max={REASONING_EFFORT_OPTIONS.length - 1}
-              step={1}
-              value={activeEffortIndex}
-              aria-label="Reasoning"
-              aria-valuetext={activeEffortLabel}
-              disabled={disabled || savingEffort}
-              className="wb-effort-range"
-              onPointerDown={() => {
-                clearPointerListeners();
-                pointerDownRef.current = true;
-                latestPreviewRef.current = null;
-                const onUp = () => finishPointerDrag();
-                window.addEventListener('pointerup', onUp, { once: true });
-                window.addEventListener('pointercancel', onUp, { once: true });
-                pointerCleanupRef.current = () => {
-                  window.removeEventListener('pointerup', onUp);
-                  window.removeEventListener('pointercancel', onUp);
-                };
-              }}
-              onPointerUp={finishPointerDrag}
-              onPointerCancel={finishPointerDrag}
-              onChange={(e) => {
-                const idx = Number(e.currentTarget.value);
-                const opt = REASONING_EFFORT_OPTIONS[idx];
-                if (!opt) return;
-                if (pointerDownRef.current) {
-                  latestPreviewRef.current = opt.value;
-                  setPreviewEffort(opt.value);
-                } else {
-                  commitEffort(opt.value);
-                }
-              }}
-            />
-          </div>
+            onPointerUp={finishPointerDrag}
+            onPointerCancel={finishPointerDrag}
+            onChange={(idx) => {
+              const opt = REASONING_EFFORT_OPTIONS[idx];
+              if (!opt) return;
+              if (pointerDownRef.current) {
+                latestPreviewRef.current = opt.value;
+                setPreviewEffort(opt.value);
+              } else {
+                commitEffort(opt.value);
+              }
+            }}
+          />
           <div className="wb-effort-ends" aria-hidden="true">
             <span>Off</span>
             <span>Max</span>

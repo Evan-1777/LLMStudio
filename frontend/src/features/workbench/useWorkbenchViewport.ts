@@ -61,7 +61,7 @@ export function useComposerViewport() {
 export function useCompactViewport() {
   const [compact, setCompact] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(max-width: 767px)').matches
+      ? window.matchMedia('(max-width: 599px)').matches
       : false,
   );
 
@@ -72,7 +72,7 @@ export function useCompactViewport() {
     ) {
       return;
     }
-    const mql = window.matchMedia('(max-width: 767px)');
+    const mql = window.matchMedia('(max-width: 599px)');
     const update = () => setCompact(mql.matches);
     update();
     mql.addEventListener('change', update);

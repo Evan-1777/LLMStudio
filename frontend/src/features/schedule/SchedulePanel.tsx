@@ -7,8 +7,8 @@ import {
   ErrorBanner,
   Icon,
   IconButton,
-  LoadingSpinner,
   SegmentedControl,
+  SkeletonList,
   Switch,
 } from '../../components/ui';
 import type { ScheduledTask, TopicScope } from '../../core/types';
@@ -235,8 +235,8 @@ export function SchedulePanel({
       </div>
 
       {loading && tasks.length === 0 ? (
-        <div className="sched-panel__center">
-          <LoadingSpinner label="加载定时任务" />
+        <div style={{ padding: '12px' }}>
+          <SkeletonList rows={3} rowHeight={64} label="加载定时任务" />
         </div>
       ) : error && tasks.length === 0 ? (
         <div className="sched-panel__center">

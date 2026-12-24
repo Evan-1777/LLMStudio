@@ -2206,7 +2206,7 @@ describe('Workbench flows and attachments', () => {
     const listeners = new Set<(e: MediaQueryListEvent) => void>();
 
     window.matchMedia = vi.fn((query: string) => {
-      const isCompactQuery = query === '(max-width: 767px)';
+      const isCompactQuery = query === '(max-width: 599px)';
       return {
         get matches() {
           return isCompactQuery ? compactMatches : false;
@@ -2231,7 +2231,7 @@ describe('Workbench flows and attachments', () => {
 
     const emitCompactChange = (next: boolean) => {
       compactMatches = next;
-      const evt = { matches: next, media: '(max-width: 767px)' } as MediaQueryListEvent;
+      const evt = { matches: next, media: '(max-width: 599px)' } as MediaQueryListEvent;
       for (const listener of listeners) listener(evt);
     };
 

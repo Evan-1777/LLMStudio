@@ -13,6 +13,8 @@ function clearDesktopEnv() {
   delete window.mygo;
   delete document.documentElement.dataset.desktop;
   document.documentElement.removeAttribute('data-theme');
+  document.documentElement.removeAttribute('data-appearance');
+  document.documentElement.classList.remove('dark');
 }
 
 describe('desktop runtime detection and themeHint isolation', () => {

@@ -369,14 +369,16 @@ export function StoragePage() {
           </>
         ) : null}
 
-        <div className="st-section-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <h2 className="st-section-title">{isDesktop ? '云端存储' : '存储'}</h2>
-            {usage && !usage.compactable ? (
-              <span className="st-badge st-badge--muted">内存数据库</span>
-            ) : null}
+        {isDesktop || (usage && !usage.compactable) ? (
+          <div className="st-section-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {isDesktop ? <h2 className="st-section-title">云端存储</h2> : null}
+              {usage && !usage.compactable ? (
+                <span className="st-badge st-badge--muted">内存数据库</span>
+              ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {isDesktop && cloudConnectionState !== 'connected' ? (
           <div className="st-group">

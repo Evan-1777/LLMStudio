@@ -354,10 +354,32 @@ export function resolveActivePathSideRefs(
   return result;
 }
 
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' [代码] ')
+    .replace(/^\s*\|?(?:\s*:?-+:?\s*\|)+\s*$/gm, ' ')
+    .replace(/^\s*\||\s*$/gm, '')
+    .replace(/\s*\|\s*/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/(^|\s)#{1,6}\s+/g, '$1')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/\*\*|__/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function extractNodePreview(message: Message): string {
-  return message.blocks.flatMap((block) =>
-    (block.type === 'text' || block.type === 'compaction') && typeof block.text === 'string' ? [block.text] : [],
-  ).join(' ').replace(/\s+/g, ' ').trim().slice(0, 260);
+  const joined = message.blocks
+    .flatMap((block) =>
+      (block.type === 'text' || block.type === 'compaction') && typeof block.text === 'string'
+        ? [block.text]
+        : [],
+    )
+    .join(' ');
+  return stripInlineMarkdown(joined).slice(0, 260);
 }
 
 export function extractUserSummary(message: Message): string {

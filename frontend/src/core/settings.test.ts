@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_APPLE_BLUE,
   LEGACY_FLUTTER_SETTINGS_KEY,
+  PRESET_ACCENT_COLORS,
   SETTINGS_MIGRATED_KEY,
   SETTINGS_STORAGE_KEY,
   clearLegacyPreferences,
@@ -10,8 +11,10 @@ import {
   normalizeSettings,
   loadConnectionSettings,
   loadSettings,
+  pickReadableForeground,
   readLegacyPreferences,
   readThemeHint,
+  resolveAccentOverrideTokens,
   saveConnectionSettings,
   saveSettings,
   writeThemeHint,
@@ -386,5 +389,41 @@ describe('settings storage and migration', () => {
     const legacy = readLegacyPreferences(storage);
     expect(legacy).not.toBeNull();
     expect('codeWordWrap' in (legacy as Record<string, unknown>)).toBe(false);
+  });
+
+  it('keeps mono default unoverridden and ensures >= 4.5:1 foreground contrast for all preset accents', () => {
+    const lum = (hex: string) => {
+      const clean = hex.replace('#', '');
+      const toLin = (c: number) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      };
+      return (
+        0.2126 * toLin(parseInt(clean.slice(0, 2), 16)) +
+        0.7152 * toLin(parseInt(clean.slice(2, 4), 16)) +
+        0.0722 * toLin(parseInt(clean.slice(4, 6), 16))
+      );
+    };
+    const ratio = (a: string, b: string) => {
+      const la = lum(a);
+      const lb = lum(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+
+    expect(resolveAccentOverrideTokens(DEFAULT_APPLE_BLUE, 'light')).toBeNull();
+    expect(resolveAccentOverrideTokens(DEFAULT_APPLE_BLUE, 'dark')).toBeNull();
+
+    for (const preset of PRESET_ACCENT_COLORS) {
+      for (const appearance of ['light', 'dark'] as const) {
+        const hex = appearance === 'dark' ? preset.darkHex : preset.lightHex;
+        const fg = pickReadableForeground(hex);
+        expect(ratio(hex, fg)).toBeGreaterThanOrEqual(4.5);
+        if (preset.value !== DEFAULT_APPLE_BLUE) {
+          const tokens = resolveAccentOverrideTokens(preset.value, appearance);
+          expect(tokens).not.toBeNull();
+          expect(ratio(tokens!.accent, tokens!.contrast)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 });

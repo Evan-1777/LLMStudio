@@ -20,6 +20,7 @@ export function Button({
     'ui-btn',
     `ui-btn--${variant}`,
     size === 'sm' ? 'ui-btn--sm' : '',
+    loading ? 'ui-btn--loading' : '',
     className,
   ]
     .filter(Boolean)
@@ -33,8 +34,12 @@ export function Button({
       aria-busy={loading || undefined}
       {...rest}
     >
-      {loading ? <span className="ui-spinner ui-spinner--sm" aria-hidden="true" /> : null}
-      {children}
+      <span className="ui-btn__content">{children}</span>
+      {loading ? (
+        <span className="ui-btn__spinner" aria-hidden="true">
+          <span className="ui-spinner ui-spinner--sm" />
+        </span>
+      ) : null}
     </button>
   );
 }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="mono">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -8,25 +8,27 @@
     />
     <meta
       name="theme-color"
-      content="#f5f5f7"
+      content="#fafafc"
       media="(prefers-color-scheme: light)"
     />
     <meta
       name="theme-color"
-      content="#111113"
+      content="#111216"
       media="(prefers-color-scheme: dark)"
     />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/favicon.png" />
     <title>LLMStudio</title>
     <!--
-      Applies the gateway-confirmed theme before the app mounts so the first paint
-      matches the authoritative preference. Mirrors readThemeHint()/CONNECTION_STORAGE_KEY
-      in src/core/settings.ts, which also owns the authoritative values.
+      Applies the gateway-confirmed appearance, accent override, and typography
+      before the app mounts so the first paint matches the authoritative state.
+      Mirrors readThemeHint()/CONNECTION_STORAGE_KEY in src/core/settings.ts.
     -->
     <script>
       (function () {
         try {
+          var root = document.documentElement;
+          root.dataset.theme = 'mono';
           var storage = window.localStorage;
           var connection = JSON.parse(
             storage.getItem('llmstudio.connection.v1') || 'null',
@@ -50,33 +52,70 @@
           );
           if (!hint) return;
           var mode = hint.themeMode;
+          if (mode === 'light') {
+            root.dataset.appearance = 'light';
+            root.classList.remove('dark');
+          } else if (mode === 'dark') {
+            root.dataset.appearance = 'dark';
+            root.classList.add('dark');
+          } else {
+            root.removeAttribute('data-appearance');
+            root.classList.remove('dark');
+          }
           var dark =
             mode === 'dark' ||
             (mode !== 'light' &&
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var root = document.documentElement;
-          root.dataset.theme = dark ? 'dark' : 'light';
           if (typeof hint.seedColorValue === 'number') {
             var seed = hint.seedColorValue >>> 0;
-            var presets = {
-              4278221567: ['#007AFF', '#409CFF'],
-              4282343312: ['#3F5F90', '#6B8EC4'],
-              4281166415: ['#2D6A4F', '#52B788'],
-              4284960932: ['#6750A4', '#9A82DB'],
-              4288430625: ['#9C4221', '#E07A5F'],
-              4282865001: ['#475569', '#94A3B8'],
-            };
-            var preset = presets[seed];
-            var accent = preset
-              ? preset[dark ? 1 : 0]
-              : '#' +
-                (seed & 0xffffff).toString(16).padStart(6, '0');
-            root.style.setProperty('--accent', accent);
+            // 0x007aff is the uncustomized default sentinel and stays pure mono.
+            if (seed !== 0x007aff) {
+              var presets = {
+                4278221567: ['#0062CC', '#4D9FFF'],
+                4282343312: ['#35517C', '#7BA0D4'],
+                4281166415: ['#265D45', '#5FC295'],
+                4284960932: ['#5B4692', '#A690E3'],
+                4288430625: ['#923B1B', '#E8886F'],
+                4282865001: ['#3F4C5E', '#9FB0C4'],
+              };
+              var preset = presets[seed];
+              var accent = preset
+                ? preset[dark ? 1 : 0]
+                : '#' + (seed & 0xffffff).toString(16).padStart(6, '0');
+              root.style.setProperty('--ui-override-accent', accent);
+              root.style.setProperty('--ui-override-accent-text', accent);
+              var toLum = function (h) {
+                var c = h.replace('#', '');
+                if (c.length !== 6) return 0;
+                var lin = function (v) {
+                  var s = parseInt(v, 16) / 255;
+                  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * lin(c.slice(0, 2)) + 0.7152 * lin(c.slice(2, 4)) + 0.0722 * lin(c.slice(4, 6));
+              };
+              var aLum = toLum(accent);
+              var cr = function (x, y) { return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+              root.style.setProperty(
+                '--ui-override-accent-contrast',
+                cr(aLum, 0.007) >= cr(aLum, 0.976) ? '#14161a' : '#fbfcfd',
+              );
+            }
           }
-          var fonts = { system: 1, sans: 1, serif: 1, kai: 1, mono: 1 };
-          if (typeof hint.fontFamily === 'string' && fonts[hint.fontFamily]) {
-            root.dataset.fontFamily = hint.fontFamily;
+          var fontStacks = {
+            sans: '"Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif',
+            serif: '"New York", "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif',
+            kai: '"LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", "STKaiti", "KaiTi", serif',
+            mono: '"JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Noto Sans SC", monospace',
+          };
+          if (typeof hint.fontFamily === 'string') {
+            if (hint.fontFamily === 'system') {
+              root.dataset.fontFamily = 'system';
+            } else if (fontStacks[hint.fontFamily]) {
+              root.dataset.fontFamily = hint.fontFamily;
+              root.style.setProperty('--ui-override-font-sans', fontStacks[hint.fontFamily]);
+              root.style.setProperty('--ui-override-font-display', fontStacks[hint.fontFamily]);
+            }
           }
           if (
             typeof hint.fontSize === 'number' &&
@@ -87,7 +126,7 @@
             root.style.setProperty('--font-size-base', hint.fontSize + 'px');
           }
         } catch (error) {
-          /* first paint falls back to the default theme */
+          /* first paint falls back to the default mono theme */
         }
       })();
     </script>

@@ -42,7 +42,8 @@ test('keeps floating rails usable in both themes and at every drawer breakpoint'
       await connectWithToken(page, appUrl);
       if (mode === 'dark') await write('settings', { themeMode: 'dark' }, 'PATCH');
       await page.goto(`${appUrl}/chat/${ids[0]}`);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+      await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
       await expect(page.getByText('先核对发布清单与各端测试结果。')).toBeVisible();
       const left = page.getByRole('button', { name: '切换助手栏' });
       const right = page.getByRole('button', { name: '切换话题栏' });
@@ -263,7 +264,8 @@ test('keeps settings floating dual-column stage aligned at desktop, tablet, and 
         });
       }
       await page.goto(`${appUrl}/settings/appearance`);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+      await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
       const rail = page.locator('.st-rail');
       const main = page.locator('.st-main');
 

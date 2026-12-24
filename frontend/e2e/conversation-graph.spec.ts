@@ -165,7 +165,8 @@ test('edits, reconnects and navigates conversation branches without creating top
     await page.setViewportSize({ width, height: 800 });
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
-      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+      await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
       await stage.getByRole('button', { name: '适配画布' }).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await expect(stage.getByRole('button', { name: '新建空白分支' })).toBeInViewport();
@@ -334,7 +335,8 @@ test('expands nodes inline as mind-map cards and respects Markdown and visual HT
     await page.setViewportSize({ width, height: 800 });
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
-      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+      await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }

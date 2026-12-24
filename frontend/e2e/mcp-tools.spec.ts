@@ -624,7 +624,8 @@ test.describe('MCP End-to-End Integration', () => {
       await expect(connected).toBeVisible();
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme });
-        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+        await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
         expect(await badgeContrast(connected)).toBeGreaterThanOrEqual(4.5);
       }
       await expect(page.getByText('bump_state', { exact: true })).toBeVisible();
@@ -672,10 +673,12 @@ test.describe('MCP End-to-End Integration', () => {
       await expect(toolSteps.nth(1)).toHaveAttribute('aria-expanded', 'false');
       const successBadge = page.locator('.tool-step__status--success').first();
       await page.emulateMedia({ colorScheme: 'dark' });
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+      await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
       expect(await badgeContrast(successBadge)).toBeGreaterThanOrEqual(4.5);
       await page.emulateMedia({ colorScheme: 'light' });
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'mono');
+      await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
       expect(await badgeContrast(successBadge)).toBeGreaterThanOrEqual(4.5);
       await toolSteps.nth(1).click();
       await expect(page.getByText('count=1', { exact: true })).toBeVisible();
