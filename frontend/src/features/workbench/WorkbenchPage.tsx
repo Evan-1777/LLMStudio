@@ -771,7 +771,7 @@ function WorkbenchInner() {
         navigate(buildChatUrl(undefined, { assistantId }));
       }
     }
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 840) {
       closeDrawers('left');
     }
   };
@@ -1057,7 +1057,7 @@ function WorkbenchInner() {
   };
 
   const handleToggleLeft = () => {
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 840) {
       setRightDrawerOpen(false);
       setLeftDrawerOpen((v) => !v);
     } else {
