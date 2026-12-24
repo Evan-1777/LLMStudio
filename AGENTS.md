@@ -241,3 +241,9 @@ Rules: no parent channel; no subagents; for Persistent execute and verify assign
 - 项目文档操作优先使用 `capsa-docs` 的 `doc_*` 工具；本地文件操作优先使用专用文件读写与检索工具，减少通过 Shell 命令执行文件读写。
 - 工作流执行期间以中文简短通报当前阶段与必要信息，保证进度可跟踪；仅通报必要信息，不输出与进度无关的冗余内容；该通报要求在工作流执行期间优先于宿主环境的静默设定。
 </workflow>
+
+<!-- UI_DESIGN_START -->
+## UI 设计规范
+
+界面设计与前端改动前，先读取 [.ui-design/SKILL.md](.ui-design/SKILL.md)（当前风格：`mono`），并按对应 `spec/` 与 `tokens/` 执行。
+<!-- UI_DESIGN_END -->

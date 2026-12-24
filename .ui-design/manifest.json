@@ -1,0 +1,70 @@
+{
+  "name": "ui-design-spec",
+  "version": "0.4.0",
+  "theme": "mono",
+  "exportedAt": "2026-12-24T02:40:42.033Z",
+  "overrides": {
+    "font": [
+      "--ui-override-font-sans",
+      "--ui-override-font-mono",
+      "--ui-override-font-display"
+    ],
+    "accent": [
+      "--ui-override-accent",
+      "--ui-override-accent-hover",
+      "--ui-override-accent-soft",
+      "--ui-override-accent-text",
+      "--ui-override-accent-contrast"
+    ]
+  },
+  "files": {
+    "SKILL.md": {
+      "sha256": "e0eb7dd4b6008932c315db4cbf4f1ab0a2d68c409dd4cd1e72fff3b3ab837ae9",
+      "bytes": 3279
+    },
+    "spec/00-principles.md": {
+      "sha256": "ea51581b7487763f11c62ae0ec9b56dacbfe0a82c591be671731141072ae0d22",
+      "bytes": 6034
+    },
+    "spec/01-foundations.md": {
+      "sha256": "de6c422be97d4306c65a6d9778909630015a17d8c2701f449e465e1c91daeec2",
+      "bytes": 14969
+    },
+    "spec/02-layout.md": {
+      "sha256": "b0d9be3cd24c7b59682b4f9d036f276b2a0bfc1df6a1f25f123192200a474936",
+      "bytes": 13789
+    },
+    "spec/03-states-and-copy.md": {
+      "sha256": "d8f095401c04723a6364e122e84ed847d69b10a848be380198e71d29e0a757b7",
+      "bytes": 6045
+    },
+    "spec/04-react-radix.md": {
+      "sha256": "e0f249ec86147cb04db70d98568216bdbd1ab1860397a8c318cb2f577b0b0522",
+      "bytes": 6798
+    },
+    "spec/05-non-react-guide.md": {
+      "sha256": "ede9cd9bcbdc8785da325cea8618da6d859c5018ed2b96312cb8acaa5a3fc635",
+      "bytes": 4501
+    },
+    "spec/06-checklist.md": {
+      "sha256": "c614dbae874b965fe6e23a5cc958e94db25505614cea573b608f26ecb68a0bfb",
+      "bytes": 7630
+    },
+    "spec/07-migration.md": {
+      "sha256": "3f4ff9e5079c9ebdd3b7505e26dca52eb719097433847664ae7e2baf757fabf2",
+      "bytes": 11720
+    },
+    "tokens/radix-theme.json": {
+      "sha256": "b51812f9267bcc65e93c5cb8a6eddd0eae740b422c22c237b114953853c190f9",
+      "bytes": 401
+    },
+    "tokens/tokens.css": {
+      "sha256": "8dc4e619b1b9a3cf43057b66d7e1eba04bbc26c65935f6c7fd026385c9a930ad",
+      "bytes": 12291
+    },
+    "tokens/tokens.json": {
+      "sha256": "6e211b717e8887617c0c0c1337ab7918661f8947b4c438c7e1b6bda569a5fa38",
+      "bytes": 8054
+    }
+  }
+}
