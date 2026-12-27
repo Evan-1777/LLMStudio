@@ -187,7 +187,7 @@ export function ModelPicker({
   return (
     <Popover
       side="top"
-      align="start"
+      align="end"
       open={open}
       onOpenChange={(next) => {
         if (next && (disabled || busy)) return;
