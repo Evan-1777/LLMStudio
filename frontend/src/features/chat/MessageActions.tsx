@@ -115,24 +115,30 @@ export function MessageActions({
           }}
         />
         {compact ? (
-          <Dropdown
-            side="top"
-            trigger={<IconButton size="sm" icon="ellipsis" label="更多消息操作" />}
-          >
-            {onEdit && (
-              <DropdownItem disabled={disabled || isLocal} onSelect={() => onEdit(message)}>
-                <Icon name="edit" />修改消息
+          <>
+            {onEdit ? (
+              <IconButton
+                size="sm"
+                icon="edit"
+                label="修改消息"
+                disabled={disabled || isLocal}
+                onClick={() => onEdit(message)}
+              />
+            ) : null}
+            <Dropdown
+              side="top"
+              trigger={<IconButton size="sm" icon="ellipsis" label="更多消息操作" />}
+            >
+              {onBranch && message.role === 'assistant' && (
+                <DropdownItem disabled={disabled || isLocal} onSelect={() => void onBranch(message)}>
+                  <Icon name="branch" />复制为新话题
+                </DropdownItem>
+              )}
+              <DropdownItem danger disabled={disabled || isLocal} onSelect={() => setConfirmKind('delete')}>
+                <Icon name="trash" />删除消息
               </DropdownItem>
-            )}
-            {onBranch && message.role === 'assistant' && (
-              <DropdownItem disabled={disabled || isLocal} onSelect={() => void onBranch(message)}>
-                <Icon name="branch" />复制为新话题
-              </DropdownItem>
-            )}
-            <DropdownItem danger disabled={disabled || isLocal} onSelect={() => setConfirmKind('delete')}>
-              <Icon name="trash" />删除消息
-            </DropdownItem>
-          </Dropdown>
+            </Dropdown>
+          </>
         ) : (
           <>
             {onEdit ? (

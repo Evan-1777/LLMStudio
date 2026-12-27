@@ -76,12 +76,19 @@ export function QuickSwitch({
           </Command.Group>
         )}
         {(!search || '新建话题'.includes(search)) && (
-          <Command.Item value="new" onSelect={() => { onClose(); onNew(); }}>
-            <Icon name="plus" size={16} />
-            <span>新建话题</span>
-          </Command.Item>
+          <div className="wb-switcher__actions">
+            <Command.Item value="new" onSelect={() => { onClose(); onNew(); }}>
+              <Icon name="plus" size={16} />
+              <span>新建话题</span>
+            </Command.Item>
+          </div>
         )}
       </Command.List>
+      <div className="wb-switcher__foot" aria-hidden="true">
+        <span><kbd>↑↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 打开</span>
+        <span><kbd>Esc</kbd> 关闭</span>
+      </div>
     </Command.Dialog>
   );
 }

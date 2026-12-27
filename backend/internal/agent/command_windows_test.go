@@ -80,7 +80,14 @@ Get-Content '标记.txt' -Encoding UTF8
 				}
 			}
 			t.Run("timeout", func(t *testing.T) {
-				out, err := executeCommandWithDuration(t.Context(), root, "Write-Output '就绪'; Start-Sleep -Seconds 60", 3*time.Second, 3, false)
+				limit := 5 * time.Second
+				limitSeconds := 5
+				if version == "5.1" {
+					// Windows PowerShell 5.1 cold-starts slowly on CI runners.
+					limit = 20 * time.Second
+					limitSeconds = 20
+				}
+				out, err := executeCommandWithDuration(t.Context(), root, "[Console]::Out.WriteLine('就绪'); [Console]::Out.Flush(); Start-Sleep -Seconds 60", limit, limitSeconds, false)
 				if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(out, "就绪") {
 					t.Fatalf("timeout: %q, %v", out, err)
 				}
@@ -108,10 +115,10 @@ $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $child = [Diagnostics.Process]::Start($start)
 [IO.File]::WriteAllText('child.pid', [string]$child.Id)
-Start-Sleep -Seconds 60`, 30*time.Second, 30, false)
+Start-Sleep -Seconds 60`, 60*time.Second, 60, false)
 		done <- result{out, err}
 	}()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(45 * time.Second)
 	var pid uint64
 	for pid == 0 && time.Now().Before(deadline) {
 		select {

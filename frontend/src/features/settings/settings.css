@@ -1,13 +1,13 @@
 .st-shell {
   --st-panel-gap: var(--ui-space-2);
-  --st-drawer-material: var(--ui-surface-panel);
+  --st-drawer-material: var(--surface-rail-shell);
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
   padding: var(--st-panel-gap);
   gap: var(--st-panel-gap);
   height: 100dvh;
   overflow: hidden;
-  background: var(--ui-surface-canvas);
+  background: var(--surface-canvas-shell);
 }
 
 :root[data-desktop='true'] .st-shell {
@@ -20,9 +20,10 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--ui-surface-panel);
-  border: 1px solid transparent;
+  background: var(--surface-rail-shell);
+  border: 1px solid var(--border-panel-crisp);
   border-radius: var(--ui-radius-card);
+  box-shadow: var(--glass-highlight);
   padding: 0;
   overflow: hidden;
 }
@@ -35,6 +36,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 0 12px;
+  border-bottom: 1px solid color-mix(in oklch, var(--border-panel-crisp) 65%, transparent);
 }
 
 .st-brand {
@@ -81,10 +83,10 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: var(--ui-space-10);
+  min-height: 36px;
   padding: 0 8px 0 12px;
   border-radius: var(--ui-radius-ctrl);
-  font-size: var(--ui-font-size-md);
+  font-size: var(--ui-font-size-sm);
   font-weight: var(--ui-font-weight-regular);
   color: var(--ui-text-primary);
   text-align: left;
@@ -128,7 +130,8 @@
 
 .st-rail-foot {
   margin-top: auto;
-  padding: var(--ui-space-4) var(--ui-space-5);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-top: 1px solid color-mix(in oklch, var(--border-panel-crisp) 65%, transparent);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -158,9 +161,10 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--ui-surface-elevated);
-  border: 1px solid var(--ui-border-subtle);
+  background: var(--surface-stage-shell);
+  border: 1px solid var(--border-panel-crisp);
   border-radius: var(--ui-radius-card);
+  box-shadow: var(--shadow-stage-crisp);
   overflow: hidden;
 }
 
@@ -171,8 +175,8 @@
   align-items: center;
   gap: var(--ui-space-2);
   padding: 0 var(--ui-space-6);
-  background: var(--ui-surface-elevated);
-  border-bottom: 1px solid var(--ui-border-subtle);
+  background: var(--surface-stage-shell);
+  border-bottom: 1px solid color-mix(in oklch, var(--border-panel-crisp) 75%, transparent);
   z-index: var(--ui-z-index-sticky);
 }
 
@@ -245,8 +249,8 @@
 
 .st-group {
   flex-shrink: 0;
-  background: var(--ui-surface-canvas);
-  border: 0;
+  background: color-mix(in oklch, var(--surface-rail-shell) 68%, var(--surface-stage-shell));
+  border: 1px solid color-mix(in oklch, var(--border-panel-crisp) 85%, transparent);
   border-radius: var(--ui-radius-card);
   overflow: hidden;
 }
@@ -257,7 +261,7 @@
   align-items: start;
   gap: 12px;
   padding: var(--ui-space-3) var(--ui-space-4);
-  border-bottom: 0;
+  border-bottom: 1px solid color-mix(in oklch, var(--border-panel-crisp) 55%, transparent);
 }
 
 .st-row--inline {
@@ -266,6 +270,10 @@
   justify-content: space-between;
   gap: 12px;
   padding: var(--ui-space-3) var(--ui-space-4);
+  border-bottom: 1px solid color-mix(in oklch, var(--border-panel-crisp) 55%, transparent);
+}
+
+.st-group > :last-child {
   border-bottom: 0;
 }
 
@@ -554,8 +562,8 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--ui-surface-canvas);
-  border-right: 0;
+  background: color-mix(in oklch, var(--surface-rail-shell) 60%, var(--surface-stage-shell));
+  border-right: 1px solid color-mix(in oklch, var(--border-panel-crisp) 75%, transparent);
   padding: 12px 10px;
   gap: 8px;
 }
@@ -771,9 +779,9 @@
 /* Collapsible Details */
 .st-details {
   flex-shrink: 0;
-  border: 0;
+  border: 1px solid color-mix(in oklch, var(--border-panel-crisp) 85%, transparent);
   border-radius: var(--radius-lg);
-  background: var(--ui-surface-canvas);
+  background: color-mix(in oklch, var(--surface-rail-shell) 68%, var(--surface-stage-shell));
   overflow: hidden;
 }
 
@@ -851,7 +859,7 @@
   box-shadow: 0 0 0 2px var(--ui-surface-panel), 0 0 0 4px var(--ui-text-primary);
 }
 
-@media (any-pointer: coarse), (max-width: 599px) {
+@media (pointer: coarse), (max-width: 599px) {
   .st-swatch-list { gap: 0; }
   .st-swatch {
     position: relative;

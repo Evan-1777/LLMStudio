@@ -804,7 +804,7 @@ function WorkbenchInner() {
       detachStream();
       discardTemporarySession();
       setIsTemporaryMode(false);
-      navigate(buildChatUrl(id));
+      navigate(buildChatUrl(id), { flushSync: true });
     }
     if (window.innerWidth < 1200) {
       closeDrawers('right');
