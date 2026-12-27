@@ -2,7 +2,7 @@
   "name": "LLMStudio",
   "slug": "llmstudio",
   "identifier": "io.llmstudio.desktop",
-  "version": "1.0.0beta8",
+  "version": "1.0.0beta9",
   "main": "./cmd/desktop",
   "out": "../build/desktop",
   "frontendDist": "../frontend/dist",
