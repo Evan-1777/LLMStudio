@@ -171,7 +171,7 @@ function AssistantMetaHeader({
 
   return (
     <div className={headClassName}>
-      <Avatar kind="assistant" src={assistant.avatarDataUrl} size={32} />
+      <Avatar kind="assistant" src={assistant.avatarDataUrl} size={headClassName === 'wb-feed-head' ? 24 : 22} />
       <div className="wb-feed-meta">
         <span className={nameClassName}>{assistant.name}</span>
         {sourceMeta || timestamp ? (
@@ -511,7 +511,7 @@ export function ChatCanvas({
               <Avatar
                 kind="assistant"
                 src={assistant.avatarDataUrl}
-                size={48}
+                size={36}
                 className="ui-avatar--lg"
               />
               <h2 className="wb-empty-focus__title">{assistant.name}</h2>
@@ -558,7 +558,7 @@ export function ChatCanvas({
                         <Avatar
                           kind="user"
                           src={settings.userAvatarDataUrl}
-                          size={32}
+                          size={24}
                         />
                         <div className="wb-feed-meta">
                           <span className="wb-feed-author">用户</span>
@@ -669,7 +669,7 @@ export function ChatCanvas({
                           <Avatar
                             kind="user"
                             src={settings.userAvatarDataUrl}
-                            size={32}
+                            size={24}
                           />
                         </div>
                         {msg.graphMeta?.sideRefs?.length ? (

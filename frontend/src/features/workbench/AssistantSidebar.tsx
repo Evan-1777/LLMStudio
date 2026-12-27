@@ -72,7 +72,7 @@ export function AssistantSidebar({
                   aria-current={active ? 'true' : undefined}
                   onClick={() => onSelectAssistant(assistant.id)}
                 >
-                  <Avatar kind="assistant" src={assistant.avatarDataUrl} size={24} />
+                  <Avatar kind="assistant" src={assistant.avatarDataUrl} size={20} />
                   <span className="wb-nav-row__label">{assistant.name}</span>
                 </button>
                 <div className="wb-nav-row__actions">

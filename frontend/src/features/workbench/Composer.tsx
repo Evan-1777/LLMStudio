@@ -518,42 +518,56 @@ export function Composer({
 
         <div className="wb-composer__tools">
           {compact ? (
-            <IconButton
-              ref={drawerToggleRef}
-              size="sm"
-              className="wb-composer-drawer-toggle"
-              icon="plus"
-              active={drawerOpen}
-              aria-expanded={drawerOpen}
-              aria-controls={drawerId}
-              data-indicator={!drawerOpen ? drawerIndicatorLevel : undefined}
-              label={drawerOpen ? '收起工具' : '展开工具'}
-              onClick={() => setDrawerOpen((v) => !v)}
-            />
+            <>
+              <IconButton
+                ref={drawerToggleRef}
+                size="sm"
+                className="wb-composer-drawer-toggle"
+                icon="plus"
+                active={drawerOpen}
+                aria-expanded={drawerOpen}
+                aria-controls={drawerId}
+                data-indicator={!drawerOpen ? drawerIndicatorLevel : undefined}
+                label={drawerOpen ? '收起工具' : '展开工具'}
+                onClick={() => setDrawerOpen((v) => !v)}
+              />
+              <ModelPicker
+                providers={resources.providers}
+                selectedProviderId={selectedProviderId}
+                selectedModelId={selectedModelId}
+                reasoningEffort={reasoningEffort}
+                disabled={isBusy}
+                busy={savingModel}
+                savingEffort={savingEffort}
+                onSelect={onSelectModel}
+                onChangeReasoningEffort={onChangeReasoningEffort}
+              />
+              <div className="wb-composer__right">
+                {primaryActionButton}
+              </div>
+            </>
           ) : (
             <>
+              {attachButton}
               {webSearchButton}
               {mcpButton}
-              {attachButton}
+              <div className="wb-composer__right">
+                <ModelPicker
+                  providers={resources.providers}
+                  selectedProviderId={selectedProviderId}
+                  selectedModelId={selectedModelId}
+                  reasoningEffort={reasoningEffort}
+                  disabled={isBusy}
+                  busy={savingModel}
+                  savingEffort={savingEffort}
+                  onSelect={onSelectModel}
+                  onChangeReasoningEffort={onChangeReasoningEffort}
+                />
+                {contextRingControl}
+                {primaryActionButton}
+              </div>
             </>
           )}
-
-          <ModelPicker
-            providers={resources.providers}
-            selectedProviderId={selectedProviderId}
-            selectedModelId={selectedModelId}
-            reasoningEffort={reasoningEffort}
-            disabled={isBusy}
-            busy={savingModel}
-            savingEffort={savingEffort}
-            onSelect={onSelectModel}
-            onChangeReasoningEffort={onChangeReasoningEffort}
-          />
-
-          <div className="wb-composer__right">
-            {!compact && contextRingControl}
-            {primaryActionButton}
-          </div>
         </div>
 
         {compact && (
