@@ -563,13 +563,6 @@ export function ProviderEditor({ provider, onDeleted }: ProviderEditorProps) {
             </div>
           </div>
 
-          <div className="st-endpoint-preview" data-testid="provider-endpoint-preview">
-            <span style={{ color: 'var(--text-tertiary)', flex: 'none' }}>
-              端点预览
-            </span>
-            <span>{endpointPreview || '—'}</span>
-          </div>
-
           <div className="st-row">
             <label className="st-row__label" htmlFor="provider-api-key">
               API Key
@@ -609,6 +602,10 @@ export function ProviderEditor({ provider, onDeleted }: ProviderEditorProps) {
         >
           <summary className="st-details__summary">供应商高级设置</summary>
           <div className="st-details__body">
+            <div className="st-endpoint-preview" data-testid="provider-endpoint-preview">
+              <span>端点预览</span>
+              <code>{endpointPreview || '—'}</code>
+            </div>
             <div className="st-grid-2">
               <Field label="适配器" htmlFor="provider-adapter">
                 <Select

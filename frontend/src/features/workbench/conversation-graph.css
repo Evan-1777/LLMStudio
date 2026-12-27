@@ -642,7 +642,7 @@
   }
 }
 
-@media (any-pointer: coarse), (max-width: 599px) {
+@media (pointer: coarse), (max-width: 599px) {
   .cg-controls > button, .cg-selection-bar > button { min-width: 44px; min-height: 44px; }
   .cg-controls > .cg-controls__fit { min-width: 68px; }
   .cg-node__actions { opacity: 1; pointer-events: auto; }

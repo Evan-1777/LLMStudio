@@ -752,7 +752,7 @@ export function AppProvider({
       updateCloudConnectionState(normalizeCloudState(status.cloudState));
       setGatewayHealth({
         status: 'ok',
-        version: status.version || desktopBootstrap?.version || '1.5.0',
+        version: status.version || desktopBootstrap?.version || 'dev',
         authRequired: false,
       });
       return status;

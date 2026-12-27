@@ -8,7 +8,7 @@ import (
 	"os"
 )
 
-const shellSyntax = "unavailable shell syntax"
+func shellSyntax(string) string { return "unavailable shell syntax" }
 
 func commandPath() string { return "" }
 func launchCommand(context.Context, string, string, string, *os.File) error {

@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Check workflows and deployment configuration
+        env:
+          LLMSTUDIO_AGENT_WORKSPACE: ${{ runner.temp }}
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          docker compose config --quiet
+          docker build --check .
+      - name: Verify Go dependencies and run static checks
+        working-directory: backend
+        run: |
+          go mod tidy -diff
+          go mod verify
+          go vet ./...
+          go tool mygo vet ./cmd/desktop
+      - name: Test backend with race detector
+        working-directory: backend
+        run: go test -race -count=1 ./...
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Run Agent commands in PowerShell 7 and Windows PowerShell 5.1
+        working-directory: backend
+        shell: pwsh
+        run: |
+          Get-Command pwsh.exe, powershell.exe -ErrorAction Stop
+          go test -v -count=1 -run '^TestCommandWindowsPowerShell$' ./internal/agent
+      - name: Compile Windows desktop
+        working-directory: backend
+        env:
+          CGO_ENABLED: '0'
+        run: go build -o "$env:RUNNER_TEMP/LLMStudio.exe" ./cmd/desktop
+
+  web:
+    env:
+      NODE_OPTIONS: --max-old-space-size=2048
+      GOMAXPROCS: '2'
+      GOMEMLIMIT: 768MiB
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          # Keep the E2E gateway cache separate from the race-enabled build.
+          cache-dependency-path: |
+            backend/go.sum
+            .github/workflows/ci.yml
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:e2e
+      - name: Keep diagnostics for failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Keep the verified web build for version tags
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true

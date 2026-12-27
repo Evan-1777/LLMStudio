@@ -116,7 +116,7 @@ a {
   width: 32px;
   height: 32px;
   border-radius: var(--ui-radius-ctrl);
-  color: var(--ui-text-secondary);
+  color: var(--ui-text-muted);
   background: transparent;
   transition: background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
     color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
@@ -131,7 +131,7 @@ a {
 
 @media (hover: hover) and (pointer: fine) {
   .ui-icon-btn:hover:not(:disabled) {
-    background: var(--ui-surface-interactive-hover);
+    background: var(--surface-item-hover);
     color: var(--ui-text-primary);
   }
 }
@@ -326,8 +326,8 @@ a {
 .ui-textarea {
   width: 100%;
   min-width: 0;
-  background: var(--ui-surface-elevated);
-  border: 1px solid var(--ui-border-default);
+  background: var(--surface-stage-shell);
+  border: 1px solid var(--border-composer-crisp);
   border-radius: var(--ui-radius-ctrl);
   padding: 0 var(--ui-space-3);
   font-size: var(--ui-font-size-md);
@@ -351,9 +351,9 @@ a {
 .ui-input:focus,
 .ui-select:focus,
 .ui-textarea:focus {
-  outline: 2px solid var(--ui-border-focus);
-  outline-offset: -1px;
-  border-color: transparent;
+  outline: none;
+  border-color: var(--ui-border-strong);
+  box-shadow: var(--ring-focus-soft);
 }
 
 .ui-input[aria-invalid='true'],
@@ -476,7 +476,7 @@ a {
   max-width: 100%;
   height: calc(var(--ui-capsule-switcher-item-height) + var(--ui-capsule-switcher-padding) * 2);
   padding: var(--ui-capsule-switcher-padding);
-  background: var(--ui-control-switcher-track);
+  background: var(--surface-field-soft);
   border-radius: var(--ui-capsule-switcher-rail-radius);
   isolation: isolate;
   vertical-align: middle;
@@ -488,8 +488,8 @@ a {
   left: var(--ui-capsule-switcher-padding);
   height: var(--ui-capsule-switcher-item-height);
   border-radius: var(--ui-capsule-switcher-thumb-radius);
-  background: var(--ui-surface-elevated);
-  box-shadow: inset 0 0 0 1px var(--ui-control-switcher-outline), var(--ui-shadow-float);
+  background: var(--surface-stage-shell);
+  box-shadow: 0 1px 2px oklch(20% 0.006 265 / 0.08), inset 0 0 0 1px oklch(20% 0.006 265 / 0.05);
   pointer-events: none;
   z-index: 0;
 }
@@ -497,14 +497,14 @@ a {
 .dark [data-theme="mono"]:not([data-appearance="light"]) .ui-capsule-tabs__thumb,
 .dark[data-theme="mono"]:not([data-appearance="light"]) .ui-capsule-tabs__thumb,
 [data-theme="mono"][data-appearance="dark"] .ui-capsule-tabs__thumb {
-  background: var(--ui-surface-interactive-active);
-  box-shadow: inset 0 0 0 1px var(--ui-control-switcher-outline);
+  background: oklch(26% 0.007 265);
+  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.24);
 }
 
 @media (prefers-color-scheme: dark) {
   [data-theme="mono"]:not([data-appearance="light"]) .ui-capsule-tabs__thumb {
-    background: var(--ui-surface-interactive-active);
-    box-shadow: inset 0 0 0 1px var(--ui-control-switcher-outline);
+    background: oklch(26% 0.007 265);
+    box-shadow: 0 1px 2px oklch(0% 0 0 / 0.24);
   }
 }
 
@@ -1061,6 +1061,52 @@ a {
   gap: var(--ui-space-4);
 }
 
+.gate-server {
+  display: grid;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.gate-server__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  padding-inline: var(--ui-space-3);
+  min-height: var(--ui-space-8);
+  border-radius: var(--ui-radius-ctrl);
+  background: var(--ui-surface-subtle);
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-text-secondary);
+  transition: background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.gate-server__toggle > span {
+  flex: 1;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .gate-server__toggle:hover { background: var(--ui-surface-interactive-hover); }
+}
+
+.gate-server__toggle:active { background: var(--ui-surface-interactive-active); }
+
+.gate-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding-top: var(--ui-space-1);
+}
+
+.gate-actions button[type="submit"] { flex: 1; }
+
+@media (pointer: coarse), (max-width: 599px) {
+  .gate-server__toggle { min-height: var(--ui-touch-min-target); }
+  .gate-card { padding: var(--ui-space-4); }
+}
+
 .gate-head {
   display: flex;
   align-items: center;
@@ -1246,7 +1292,7 @@ a {
 /* -------------------------------------------------------------------------- */
 /* Touch & Compact window (spec/01-foundations.md §8, spec/02-layout.md §4)    */
 /* -------------------------------------------------------------------------- */
-@media (any-pointer: coarse), (max-width: 599px) {
+@media (pointer: coarse), (max-width: 599px) {
   .ui-btn:not(.ui-btn--bar) {
     min-height: var(--ui-touch-min-target);
   }

@@ -12,6 +12,8 @@ import {
   Dropdown,
   DropdownItem,
   EmptyState,
+  ErrorBanner,
+  SkeletonList,
   Icon,
   IconButton,
   SegmentedControl,
@@ -47,7 +49,13 @@ import {
 function formatShortTime(iso: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const now = new Date();
+  return dt.toDateString() === now.toDateString()
+    ? dt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    : dt.toLocaleDateString('zh-CN', {
+        year: dt.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+        month: 'numeric', day: 'numeric',
+      });
 }
 
 function renderHighlightedSnippet(snippet: string, needle: string) {
@@ -234,6 +242,8 @@ export function ConversationSidebar({
   const [remoteSearchHits, setRemoteSearchHits] = useState<
     ReadonlyMap<string, ConversationSearchHit>
   >(() => new Map());
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [remoteSearching, setRemoteSearching] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
@@ -326,14 +336,15 @@ export function ConversationSidebar({
 
   useEffect(() => {
     const rawQuery = searchQuery.trim();
+    setSearchFailed(false);
+    setRemoteSearchHits(new Map());
     if (!rawQuery || cloudOffline) {
-      setRemoteSearchHits(new Map());
       setRemoteSearching(false);
       return;
     }
     const controller = new AbortController();
+    setRemoteSearching(true);
     const timer = window.setTimeout(() => {
-      setRemoteSearching(true);
       gateway
         .searchConversations(
           { assistantId, q: rawQuery },
@@ -350,7 +361,7 @@ export function ConversationSidebar({
         })
         .catch(() => {
           if (controller.signal.aborted) return;
-          setRemoteSearchHits(new Map());
+          setSearchFailed(true);
         })
         .finally(() => {
           if (!controller.signal.aborted) {
@@ -363,7 +374,7 @@ export function ConversationSidebar({
       controller.abort();
       setRemoteSearching(false);
     };
-  }, [assistantId, cloudOffline, connectionEpoch, gateway, reqScope, searchQuery]);
+  }, [assistantId, cloudOffline, connectionEpoch, gateway, reqScope, searchQuery, searchAttempt]);
 
   const filtered = useMemo(() => {
     if (!trimmedSearch) return conversations;
@@ -1052,6 +1063,9 @@ export function ConversationSidebar({
                     </div>
                   ) : null}
 
+                  {searchFailed && isSearching && (
+                    <ErrorBanner message="正文搜索失败" onRetry={() => setSearchAttempt(n => n + 1)} />
+                  )}
                   {manageMode && !cloudOffline ? (
               <div className="wb-manage-bar" role="region" aria-label="批量管理">
                 <span className="wb-manage-bar__count">
@@ -1158,7 +1172,11 @@ export function ConversationSidebar({
               ) : conversations.length === 0 && sortedGroups.length === 0 ? (
                 <div className="wb-topic-empty">暂无话题</div>
               ) : isSearching && filtered.length === 0 ? (
-                <div className="wb-topic-empty">无匹配话题</div>
+                remoteSearching ? (
+                  <SkeletonList rows={3} rowHeight={56} label="搜索话题中" />
+                ) : !searchFailed && (
+                  <div className="wb-topic-empty" role="status">无匹配话题</div>
+                )
               ) : (
                 sections.map((section) => {
                   const group = section.group;
@@ -1627,7 +1645,7 @@ export function ConversationSidebar({
                   type="button"
                   className="wb-sync-bar"
                   aria-label="刷新服务端数据"
-                  title="从服务端刷新最新数据"
+                  title={lastSyncedAt ? `上次同步 ${formatShortTime(lastSyncedAt)}` : '刷新服务端数据'}
                   aria-busy={syncingServer || undefined}
                   disabled={Boolean(syncingServer || isBusy)}
                   onClick={() => onSyncServer?.()}
@@ -1641,7 +1659,7 @@ export function ConversationSidebar({
                     {syncingServer
                       ? '同步中…'
                       : lastSyncedAt
-                        ? `${formatShortTime(lastSyncedAt)} 已同步`
+                        ? '已同步'
                         : '同步服务端'}
                   </span>
                 </button>

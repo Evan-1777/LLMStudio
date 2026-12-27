@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -427,6 +428,10 @@ func TestNormalChatStillAbortsOnClientCancelAndShutdownDrainsAgent(t *testing.T)
 func TestBashCommandTimeoutFeedsRecoverableErrorBackToModelWithoutAbortingRun(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
+	command, timeout := "echo partial-stdout; sleep 3", 1
+	if runtime.GOOS == "windows" {
+		command, timeout = "Write-Output partial-stdout; Start-Sleep -Seconds 15", 3
+	}
 	var round atomic.Int32
 	var bodyMu sync.Mutex
 	var secondRoundBody string
@@ -441,7 +446,7 @@ func TestBashCommandTimeoutFeedsRecoverableErrorBackToModelWithoutAbortingRun(t 
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		if n == 1 {
-			fmt.Fprint(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bash","function":{"name":"bash","arguments":"{\"command\":\"printf 'partial-stdout\\\\n'; sleep 3\",\"timeout\":5}"}}]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n")
+			fmt.Fprintf(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bash","function":{"name":"bash","arguments":"{\"command\":\"%s\",\"timeout\":5}"}}]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n", command)
 			return
 		}
 		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"recovered-after-timeout"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
@@ -455,7 +460,6 @@ func TestBashCommandTimeoutFeedsRecoverableErrorBackToModelWithoutAbortingRun(t 
 	}
 	rt := agent.NewGateway(store.NewAgentStore(db), dir, true)
 	allowed := []string{"bash"}
-	timeout := 1
 	if _, err := rt.UpdateSettings(ctx, agent.SettingsPatch{
 		AllowedTools:          &allowed,
 		CommandTimeoutSeconds: &timeout,

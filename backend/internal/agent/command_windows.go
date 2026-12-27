@@ -2,10 +2,9 @@ package agent
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/binary"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -16,9 +15,18 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const shellSyntax = "Windows PowerShell syntax"
+func shellSyntax(shell string) string {
+	if strings.EqualFold(filepath.Base(shell), "pwsh.exe") {
+		return "PowerShell 7 syntax on Windows (pwsh.exe)"
+	}
+	return "Windows PowerShell 5.1 syntax (powershell.exe, && and || are unavailable)"
+}
 
 func commandPath() string {
+	// Only use an absolute PATH match. Disregard executables from the current directory.
+	if exe, err := exec.LookPath("pwsh.exe"); err == nil && filepath.IsAbs(exe) && strings.EqualFold(filepath.Base(exe), "pwsh.exe") {
+		return exe
+	}
 	dir, err := windows.GetSystemDirectory()
 	if err != nil {
 		return ""
@@ -29,6 +37,23 @@ func commandPath() string {
 	}
 	return ""
 }
+
+// Parse user code only after selecting UTF-8, including for syntax errors.
+// -EncodedCommand can serialize redirected errors as CLIXML in 5.1.
+const powerShellLauncher = `[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath ([Environment]::CurrentDirectory)
+$llmstudioScript = [scriptblock]::Create($env:LLMSTUDIO_COMMAND)
+$env:LLMSTUDIO_COMMAND = $null
+& $llmstudioScript`
+
+// Only propagate a native exit code if the final command failed.
+const powerShellStatus = `
+if (-not $?) {
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    exit 1
+}`
 
 func launchCommand(ctx context.Context, shell, dir, command string, output *os.File) error {
 	if err := ctx.Err(); err != nil {
@@ -65,43 +90,44 @@ func launchCommand(ctx context.Context, shell, dir, command string, output *os.F
 	if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), unsafe.Sizeof(handles[0])*2); err != nil {
 		return err
 	}
-	// PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10+) assigns the job before user code runs.
-	const jobList = 0x0002000D
-	if err := attrs.Update(jobList, unsafe.Pointer(&job), unsafe.Sizeof(job)); err != nil {
+	// Keep children of the Microsoft Store edition in the same job on cancellation.
+	const desktopAppPolicy = 0x00020012 // PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY
+	noBreakaway := uint32(2)            // PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE
+	if err := attrs.Update(desktopAppPolicy, unsafe.Pointer(&noBreakaway), unsafe.Sizeof(noBreakaway)); err != nil {
 		return err
 	}
 	startup := windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
 	startup.Cb = uint32(unsafe.Sizeof(startup))
 	startup.Flags = windows.STARTF_USESTDHANDLES
 	startup.StdInput, startup.StdOutput, startup.StdErr = handles[0], handles[1], handles[1]
-	// Windows PowerShell expects UTF-16LE for -EncodedCommand. This preserves quotes and newlines.
-	script := "[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)\n" + command
-	var scriptBytes []byte
-	for _, unit := range utf16.Encode([]rune(script)) {
-		scriptBytes = binary.LittleEndian.AppendUint16(scriptBytes, unit)
-	}
-	encoded := base64.StdEncoding.EncodeToString(scriptBytes)
-	if len(encoded) > 32000 {
-		return fmt.Errorf("command exceeds Windows PowerShell length limit")
-	}
-	args, _ := windows.UTF16PtrFromString(windows.ComposeCommandLine([]string{shell, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded}))
+	args, _ := windows.UTF16PtrFromString(windows.ComposeCommandLine([]string{shell, "-NoLogo", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-Command", powerShellLauncher}))
 	exe, _ := windows.UTF16PtrFromString(shell)
 	folder, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
 		return err
 	}
-	names := commandEnvironment()
+	names := append(commandEnvironment(), "NO_COLOR=1", "LLMSTUDIO_COMMAND="+command+powerShellStatus)
 	slices.SortFunc(names, func(a, b string) int { return strings.Compare(strings.ToUpper(a), strings.ToUpper(b)) })
 	env := append(utf16.Encode([]rune(strings.Join(names, "\x00"))), 0, 0)
 	var process windows.ProcessInformation
-	err = windows.CreateProcess(exe, args, nil, nil, true, windows.CREATE_NO_WINDOW|windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT, &env[0], folder, &startup.StartupInfo, &process)
+	// Store aliases reject PROC_THREAD_ATTRIBUTE_JOB_LIST. Suspend until
+	// assignment succeeds so no command can spawn a child before then.
+	const flags = windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW | windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_UNICODE_ENVIRONMENT
+	err = windows.CreateProcess(exe, args, nil, nil, true, flags, &env[0], folder, &startup.StartupInfo, &process)
 	runtime.KeepAlive(handles)
-	runtime.KeepAlive(job)
+	runtime.KeepAlive(noBreakaway)
 	if err != nil {
-		return err
+		return fmt.Errorf("start PowerShell: %w", err)
 	}
-	windows.CloseHandle(process.Thread)
+	defer windows.CloseHandle(process.Thread)
 	defer windows.CloseHandle(process.Process)
+	if err := windows.AssignProcessToJobObject(job, process.Process); err != nil {
+		_ = windows.TerminateProcess(process.Process, 1)
+		return fmt.Errorf("assign PowerShell job: %w", err)
+	}
+	if _, err := windows.ResumeThread(process.Thread); err != nil {
+		return fmt.Errorf("resume PowerShell: %w", err)
+	}
 	done := make(chan error, 1)
 	go func() {
 		_, err := windows.WaitForSingleObject(process.Process, windows.INFINITE)

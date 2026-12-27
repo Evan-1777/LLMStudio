@@ -9,6 +9,7 @@ import {
   Icon,
   IconButton,
   LoadingSpinner,
+  SkeletonList,
   Popover,
 } from '../../components/ui';
 import type {
@@ -170,7 +171,7 @@ function AssistantMetaHeader({
 
   return (
     <div className={headClassName}>
-      <Avatar kind="assistant" src={assistant.avatarDataUrl} size={32} />
+      <Avatar kind="assistant" src={assistant.avatarDataUrl} size={24} />
       <div className="wb-feed-meta">
         <span className={nameClassName}>{assistant.name}</span>
         {sourceMeta || timestamp ? (
@@ -286,6 +287,7 @@ function CompactionCheckpointCard({
 }
 
 export function ChatCanvas({
+  compact,
   state,
   activeMessages = state.messages,
   allMessages = state.messages,
@@ -294,7 +296,6 @@ export function ChatCanvas({
   providers = [],
   hasConversationId,
   scope,
-  isTemporary = false,
   graphReady = false,
   onOpenGraphNode,
   onRemoveSideRef,
@@ -305,6 +306,7 @@ export function ChatCanvas({
   onReloadConversation,
   onResetToNewTopic,
 }: {
+  compact?: boolean;
   state: ChatState;
   activeMessages?: Message[];
   allMessages?: readonly Message[];
@@ -313,7 +315,6 @@ export function ChatCanvas({
   providers?: readonly ProviderConfig[];
   hasConversationId: boolean;
   scope?: TopicScope;
-  isTemporary?: boolean;
   graphReady?: boolean;
   onOpenGraphNode?: (nodeId: string) => void;
   onRemoveSideRef?: (targetMessageId: string, sourceMessageId: string) => Promise<void>;
@@ -487,9 +488,7 @@ export function ChatCanvas({
           </div>
         ) : null}
         {state.runState === 'loading' && visibleMessages.length === 0 ? (
-          <div style={{ padding: '48px 0', display: 'flex', justifyContent: 'center' }}>
-            <LoadingSpinner label="正在加载" />
-          </div>
+          <SkeletonList rows={3} rowHeight={56} label="正在加载" />
         ) : visibleMessages.length === 0 ? (
           state.runState === 'error' && state.errorMessage ? (
             <ErrorBanner
@@ -512,13 +511,10 @@ export function ChatCanvas({
               <Avatar
                 kind="assistant"
                 src={assistant.avatarDataUrl}
-                size={48}
+                size={36}
                 className="ui-avatar--lg"
               />
               <h2 className="wb-empty-focus__title">{assistant.name}</h2>
-              {isTemporary ? (
-                <span className="wb-temp-badge">临时会话</span>
-              ) : null}
             </div>
           )
         ) : (
@@ -562,7 +558,7 @@ export function ChatCanvas({
                         <Avatar
                           kind="user"
                           src={settings.userAvatarDataUrl}
-                          size={32}
+                          size={24}
                         />
                         <div className="wb-feed-meta">
                           <span className="wb-feed-author">用户</span>
@@ -638,6 +634,7 @@ export function ChatCanvas({
 
                       {!isStreamingThis && !isEditingThis ? (
                         <MessageActions
+                          compact={compact}
                           message={msg}
                           disabled={isBusy}
                           onEdit={startEdit}
@@ -672,7 +669,7 @@ export function ChatCanvas({
                           <Avatar
                             kind="user"
                             src={settings.userAvatarDataUrl}
-                            size={32}
+                            size={24}
                           />
                         </div>
                         {msg.graphMeta?.sideRefs?.length ? (
@@ -688,6 +685,7 @@ export function ChatCanvas({
                           />
                         ) : null}
                         <MessageActions
+                          compact={compact}
                           message={msg}
                           disabled={isBusy}
                           onEdit={startEdit}
@@ -765,6 +763,7 @@ export function ChatCanvas({
 
                   {!isStreamingThis && !isEditingThis ? (
                     <MessageActions
+                      compact={compact}
                       message={msg}
                       disabled={isBusy}
                       onEdit={startEdit}

@@ -1,7 +1,14 @@
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { isDesktopApp } from '../core/desktop';
-import { SettingsLayout } from '../features/settings';
+import { lazy, Suspense } from 'react';
+import { SkeletonList } from '../components/ui';
+import '../features/settings/settings.css';
 import { WorkbenchPage } from '../features/workbench/WorkbenchPage';
+
+const SettingsLayout = lazy(async () => {
+  const module = await import('../features/settings/SettingsLayout');
+  return { default: module.SettingsLayout };
+});
 
 export const SETTINGS_SECTIONS = [
   'providers',
@@ -28,7 +35,11 @@ function SettingsRoute() {
   if (!isSettingsSection(section) || (section === 'client' && !isDesktopApp())) {
     return <Navigate to="/settings/providers" replace />;
   }
-  return <SettingsLayout />;
+  return (
+    <Suspense fallback={<SkeletonList rows={5} rowHeight={56} label="加载设置" />}>
+      <SettingsLayout />
+    </Suspense>
+  );
 }
 
 export function AppRoutes() {

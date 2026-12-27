@@ -1,6 +1,6 @@
 services:
   llmstudio:
-    # 默认优先拉取云端镜像（missing：本地缺失时从 GHCR 拉取；不可拉取或显式 --build 时回退本地 Dockerfile 构建）
+    # 默认使用 latest。预发行版请指定完整标签，例如 LLMSTUDIO_IMAGE_TAG=v1.0.0beta8
     # 拉取更新：docker compose pull && docker compose up -d（或设 LLMSTUDIO_PULL_POLICY=always）
     # 本地构建：docker compose up -d --build（或设 LLMSTUDIO_PULL_POLICY=build）
     image: ghcr.io/evan-1777/llmstudio:${LLMSTUDIO_IMAGE_TAG:-latest}
@@ -10,6 +10,9 @@ services:
     pull_policy: ${LLMSTUDIO_PULL_POLICY:-missing}
     container_name: llmstudio
     restart: unless-stopped
+    init: true
+    logging:
+      driver: local
     ports:
       - "${LLMSTUDIO_PORT:-8080}:8080"
     environment:
@@ -28,12 +31,6 @@ services:
         target: /workspace
         bind:
           create_host_path: false
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
 
 volumes:
   llmstudio_data:

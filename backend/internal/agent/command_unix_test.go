@@ -85,7 +85,10 @@ func TestCommandTimeoutBudgetPipeDrainAndIsolation(t *testing.T) {
 	if commandPath() == "" {
 		t.Skip("bash unavailable")
 	}
-	tool := commandTool()
+	tool := commandTool(commandPath())
+	if tool.Alias != "bash" || !strings.Contains(tool.Description, "Bash syntax") {
+		t.Fatalf("unexpected shell tool: %+v", tool)
+	}
 	var parsedSchema struct {
 		Required   []string                     `json:"required"`
 		Properties map[string]map[string]string `json:"properties"`

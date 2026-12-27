@@ -30,7 +30,7 @@ func TestAuthMiddlewareAndHealthz(t *testing.T) {
 		if err := json.Unmarshal(recHealth.Body.Bytes(), &healthBody); err != nil {
 			t.Fatalf("invalid health json: %v", err)
 		}
-		if healthBody["status"] != "ok" || healthBody["version"] != "0.1.0" {
+		if healthBody["status"] != "ok" || appVersion == "" || healthBody["version"] != appVersion {
 			t.Fatalf("unexpected health body: %v", healthBody)
 		}
 

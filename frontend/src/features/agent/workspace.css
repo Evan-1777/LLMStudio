@@ -245,7 +245,7 @@
   opacity: 1;
 }
 
-@media (any-pointer: coarse) {
+@media (pointer: coarse) {
   .ws-toolbar { gap: 4px; }
 
   .ws-tree-row__actions {

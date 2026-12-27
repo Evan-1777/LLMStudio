@@ -21,7 +21,6 @@ import { McpPage } from './McpPage';
 import { PluginsPage } from './PluginsPage';
 import { ProvidersPage } from './ProvidersPage';
 import { StoragePage } from './StoragePage';
-import './settings.css';
 
 interface SettingsNavItem {
   id: SettingsSection;
@@ -31,13 +30,13 @@ interface SettingsNavItem {
 
 const NAV_ITEMS: readonly SettingsNavItem[] = [
   { id: 'providers', label: '模型服务', icon: 'cpu' },
+  { id: 'agent', label: 'Agent', icon: 'terminal' },
+  { id: 'mcp', label: 'MCP 配置', icon: 'wrench' },
   { id: 'plugins', label: '插件', icon: 'plugin' },
   { id: 'connection', label: '连接', icon: 'link' },
+  { id: 'storage', label: '存储', icon: 'folder' },
   { id: 'appearance', label: '外观与显示', icon: 'sun' },
   { id: 'client', label: '客户端设置', icon: 'monitor' },
-  { id: 'mcp', label: 'MCP 配置', icon: 'wrench' },
-  { id: 'agent', label: 'Agent', icon: 'terminal' },
-  { id: 'storage', label: '存储', icon: 'folder' },
   { id: 'about', label: '关于', icon: 'info' },
 ];
 
@@ -223,6 +222,7 @@ export function SettingsLayout({
                   className={`st-nav-item ${
                     active ? 'st-nav-item--active' : ''
                   }`.trim()}
+                  data-group-start={item.id === 'connection' || item.id === 'about' || undefined}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => void handleSelectSection(item.id)}
                 >

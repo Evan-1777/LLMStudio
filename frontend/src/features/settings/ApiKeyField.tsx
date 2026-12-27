@@ -36,31 +36,34 @@ export function ApiKeyField({
   return (
     <div className="st-key-field">
       <div className="ui-input-group">
-        <Input
-          id={id}
-          type={visible ? 'text' : 'password'}
-          value={value}
-          placeholder={resolvedPlaceholder}
-          disabled={disabled || clearApiKey}
-          autoComplete="off"
-          onChange={(e) => {
-            if (clearApiKey && e.target.value) {
-              onClearApiKeyChange(false);
-            }
-            onValueChange(e.target.value);
-          }}
-        />
-        <IconButton
-          size="sm"
-          icon={visible ? 'eyeOff' : 'eye'}
-          label={visible ? '隐藏密钥' : '显示密钥'}
-          disabled={disabled || clearApiKey}
-          onClick={() => setVisible((v) => !v)}
-        />
+        <div className="st-key-input-wrap">
+          <Input
+            id={id}
+            type={visible ? 'text' : 'password'}
+            value={value}
+            placeholder={resolvedPlaceholder}
+            disabled={disabled || clearApiKey}
+            autoComplete="off"
+            onChange={(e) => {
+              if (clearApiKey && e.target.value) {
+                onClearApiKeyChange(false);
+              }
+              onValueChange(e.target.value);
+            }}
+          />
+          <IconButton
+            size="sm"
+            className="st-key-reveal"
+            icon={visible ? 'eyeOff' : 'eye'}
+            label={visible ? '隐藏密钥' : '显示密钥'}
+            disabled={disabled || clearApiKey}
+            onClick={() => setVisible((v) => !v)}
+          />
+        </div>
         {apiKeySet ? (
           <Button
             size="sm"
-            variant={clearApiKey ? 'danger-ghost' : 'ghost'}
+            variant={clearApiKey ? 'danger-ghost' : 'secondary'}
             disabled={disabled}
             aria-pressed={clearApiKey}
             onClick={() => {

@@ -22,8 +22,21 @@
   --bg-composer: var(--ui-surface-elevated);
   --bg-user-bubble: var(--ui-surface-panel);
   --bg-input-inset: var(--ui-surface-subtle);
-  --glass-highlight: transparent;
-  --bg-scrim: oklch(18% 0.006 265 / 0.28);
+  --glass-highlight: none;
+  --bg-scrim: oklch(18% 0.006 265 / 0.24);
+  --surface-canvas-shell: oklch(97.8% 0.002 265);
+  --surface-rail-shell: oklch(97.8% 0.002 265);
+  --surface-stage-shell: oklch(100% 0 265);
+  --surface-composer-shell: oklch(100% 0 265);
+  --surface-field-soft: oklch(20% 0.006 265 / 0.04);
+  --surface-item-active: oklch(20% 0.006 265 / 0.06);
+  --surface-item-hover: oklch(20% 0.006 265 / 0.038);
+  --border-panel-crisp: oklch(20% 0.006 265 / 0.07);
+  --border-composer-crisp: oklch(20% 0.006 265 / 0.11);
+  --shadow-stage-crisp: 0 1px 2px oklch(20% 0.006 265 / 0.03);
+  --shadow-composer-crisp: 0 1px 3px oklch(20% 0.006 265 / 0.04), 0 6px 20px oklch(20% 0.006 265 / 0.03);
+  --shadow-palette-crisp: 0 16px 48px oklch(18% 0.012 265 / 0.14), 0 2px 6px oklch(18% 0.012 265 / 0.05);
+  --ring-focus-soft: 0 0 0 2px oklch(20% 0.006 265 / 0.08);
 
   /* Text hierarchy */
   --text-primary: var(--ui-text-primary);
@@ -116,12 +129,40 @@
 .dark [data-theme="mono"]:not([data-appearance="light"]),
 .dark[data-theme="mono"]:not([data-appearance="light"]),
 [data-theme="mono"][data-appearance="dark"] {
-  --bg-scrim: oklch(8% 0.006 265 / 0.56);
+  --bg-scrim: oklch(6% 0.006 265 / 0.56);
+  --surface-canvas-shell: oklch(14.5% 0.004 265);
+  --surface-rail-shell: oklch(14.5% 0.004 265);
+  --surface-stage-shell: oklch(17.8% 0.005 265);
+  --surface-composer-shell: oklch(20.5% 0.006 265);
+  --surface-field-soft: oklch(100% 0 0 / 0.05);
+  --surface-item-active: oklch(100% 0 0 / 0.085);
+  --surface-item-hover: oklch(100% 0 0 / 0.045);
+  --border-panel-crisp: oklch(100% 0 0 / 0.075);
+  --border-composer-crisp: oklch(100% 0 0 / 0.11);
+  --glass-highlight: none;
+  --shadow-stage-crisp: none;
+  --shadow-composer-crisp: 0 4px 20px oklch(0% 0 0 / 0.24);
+  --shadow-palette-crisp: 0 24px 64px oklch(0% 0 0 / 0.52);
+  --ring-focus-soft: 0 0 0 2px oklch(100% 0 0 / 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
   [data-theme="mono"]:not([data-appearance="light"]) {
-    --bg-scrim: oklch(8% 0.006 265 / 0.56);
+    --bg-scrim: oklch(6% 0.006 265 / 0.56);
+    --surface-canvas-shell: oklch(14.5% 0.004 265);
+    --surface-rail-shell: oklch(14.5% 0.004 265);
+    --surface-stage-shell: oklch(17.8% 0.005 265);
+    --surface-composer-shell: oklch(20.5% 0.006 265);
+    --surface-field-soft: oklch(100% 0 0 / 0.05);
+    --surface-item-active: oklch(100% 0 0 / 0.085);
+    --surface-item-hover: oklch(100% 0 0 / 0.045);
+    --border-panel-crisp: oklch(100% 0 0 / 0.075);
+    --border-composer-crisp: oklch(100% 0 0 / 0.11);
+    --glass-highlight: none;
+    --shadow-stage-crisp: none;
+    --shadow-composer-crisp: 0 4px 20px oklch(0% 0 0 / 0.24);
+    --shadow-palette-crisp: 0 24px 64px oklch(0% 0 0 / 0.52);
+    --ring-focus-soft: 0 0 0 2px oklch(100% 0 0 / 0.08);
   }
 }
 

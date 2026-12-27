@@ -39,7 +39,7 @@ export function App({
       skipInitialBootstrap={skipInitialBootstrap}
     >
       <ThemedShell>
-        <BrowserRouter>
+        <BrowserRouter useTransitions={false}>
           <div className="app-frame">
             <div
               className="desktop-titlebar"

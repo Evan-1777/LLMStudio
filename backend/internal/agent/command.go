@@ -19,10 +19,10 @@ const (
 	MaxCommandTimeoutSeconds     = store.MaxCommandTimeoutSeconds
 )
 
-func commandTool() plugin.ChatTool {
+func commandTool(shell string) plugin.ChatTool {
 	return plugin.ChatTool{
 		Alias: "bash",
-		Description: "Run a command using " + shellSyntax + " from the workspace. " +
+		Description: "Run a command using " + shellSyntax(shell) + " from the workspace. " +
 			"Optional timeout sets a per-command budget in seconds (positive integer <= 86400; " +
 			"capped by the endpoint command timeout setting when positive, or unrestricted when set to 0). " +
 			"The working directory is not a sandbox.",

@@ -24,8 +24,6 @@ import (
 	"llmstudio/backend/internal/search"
 )
 
-const appVersion = "1.5.0"
-
 // DesktopRuntimeInfo exposes runtime paths and version to the frontend via MyGo IPC.
 type DesktopRuntimeInfo struct {
 	Platform string `json:"platform"`
@@ -131,7 +129,7 @@ func (b *DesktopBridge) GetRuntimeInfo() DesktopRuntimeInfo {
 		DataMode: string(b.paths.Mode),
 		DataDir:  b.paths.DataDir,
 		DBPath:   b.paths.DBPath,
-		Version:  appVersion,
+		Version:  mygo.App.Version(),
 	}
 }
 
@@ -231,7 +229,7 @@ func startDesktopRuntime(paths desktop.StoragePaths) (*desktopRuntime, error) {
 		SyncService:    syncSvc,
 		HTTPClient:     httpClient,
 		DevMode:        mygo.IsDev(),
-		Version:        appVersion,
+		Version:        mygo.App.Version(),
 	})
 	if err != nil {
 		_ = mcpRuntime.Close()
@@ -273,7 +271,10 @@ func buildDesktopPreloadScript(apiBaseURL, sessionToken string, mode desktop.Dat
 
 func main() {
 	mygo.App.SetName("LLMStudio")
-	mygo.App.SetVersion(appVersion)
+	// MyGo embeds the configured or CLI-supplied version when packaging.
+	if mygo.App.Version() == "" {
+		mygo.App.SetVersion(desktop.DevVersion)
+	}
 
 	exePath, _ := os.Executable()
 	paths := desktop.ResolveStoragePaths(exePath, defaultInstalledUserDataDir())
@@ -339,7 +340,7 @@ func main() {
 		}
 		bridge.attachStore(started.Store, closeToTray)
 
-		preload := buildDesktopPreloadScript(started.Server.BaseURL(), started.Server.Token(), paths.Mode, appVersion)
+		preload := buildDesktopPreloadScript(started.Server.BaseURL(), started.Server.Token(), paths.Mode, mygo.App.Version())
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title:           "LLMStudio",
 			URL:             "/",

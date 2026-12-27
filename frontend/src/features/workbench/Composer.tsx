@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,6 +38,10 @@ import {
 } from './attachments';
 
 export function Composer({
+  draftScope,
+  topicId,
+  assistantId,
+  temporary,
   compact = false,
   selectedProviderId,
   selectedModelId,
@@ -60,6 +65,10 @@ export function Composer({
   canCompact = false,
   isCompacting = false,
 }: {
+  draftScope: string;
+  topicId?: string;
+  assistantId: string;
+  temporary: boolean;
   compact?: boolean;
   selectedProviderId: string;
   selectedModelId: string;
@@ -83,6 +92,7 @@ export function Composer({
     text: string;
     webSearch: boolean;
     searchEngineId?: string;
+    onTopicCreated: (id: string) => void;
     onOptimisticStart: () => void;
     onPrepareRollback: () => void;
     onAccepted: () => void;
@@ -177,6 +187,32 @@ export function Composer({
     el.style.height = `${el.scrollHeight}px`;
   };
 
+  // Only text lives beyond a topic switch. Never persist drafts to disk or
+  // carry a file, pending upload or temporary chat into another conversation.
+  const drafts = useRef(new Map<string, string>());
+  const draftId = temporary ? null : JSON.stringify([draftScope, topicId, topicId ? null : assistantId]);
+  const previousId = useRef(draftId);
+  useLayoutEffect(() => {
+    const previous = previousId.current;
+    if (previous === draftId) return;
+    previousId.current = draftId;
+    const cache = drafts.current;
+    const restored = draftId ? cache.get(draftId) : undefined;
+    if (draftId) cache.delete(draftId);
+    if (previous && draft) {
+      cache.set(previous, draft);
+      if (cache.size > 20) cache.delete(cache.keys().next().value!);
+    }
+    draftVersionRef.current += 1;
+    for (const att of attachmentsRef.current) revokeAttachmentResources(att);
+    setAttachments([]);
+    setBodyError(null);
+    setDrawerOpen(false);
+    setDraft(restored ?? '');
+  }, [draftId, draft]);
+
+  useLayoutEffect(() => { adjustHeight(); }, [draftId]);
+
   const addFiles = (files: Iterable<File>) => {
     const added: PendingAttachment[] = [];
     for (const file of files) {
@@ -265,6 +301,11 @@ export function Composer({
         text: trimmed,
         webSearch: Boolean(webSearch && activeEngine),
         searchEngineId: activeEngine?.engineId,
+        onTopicCreated: id => {
+          // Creating a topic on first send is not a switch. Keep edits made
+          // during the request and let prepare failures restore the snapshot.
+          if (previousId.current === draftId) previousId.current = JSON.stringify([draftScope, id, null]);
+        },
         onOptimisticStart: () => {
           pendingSnapshotRef.current = snapshotAttachments;
           setDraft('');
@@ -477,42 +518,56 @@ export function Composer({
 
         <div className="wb-composer__tools">
           {compact ? (
-            <IconButton
-              ref={drawerToggleRef}
-              size="sm"
-              className="wb-composer-drawer-toggle"
-              icon="plus"
-              active={drawerOpen}
-              aria-expanded={drawerOpen}
-              aria-controls={drawerId}
-              data-indicator={!drawerOpen ? drawerIndicatorLevel : undefined}
-              label={drawerOpen ? '收起工具' : '展开工具'}
-              onClick={() => setDrawerOpen((v) => !v)}
-            />
+            <>
+              <IconButton
+                ref={drawerToggleRef}
+                size="sm"
+                className="wb-composer-drawer-toggle"
+                icon="plus"
+                active={drawerOpen}
+                aria-expanded={drawerOpen}
+                aria-controls={drawerId}
+                data-indicator={!drawerOpen ? drawerIndicatorLevel : undefined}
+                label={drawerOpen ? '收起工具' : '展开工具'}
+                onClick={() => setDrawerOpen((v) => !v)}
+              />
+              <ModelPicker
+                providers={resources.providers}
+                selectedProviderId={selectedProviderId}
+                selectedModelId={selectedModelId}
+                reasoningEffort={reasoningEffort}
+                disabled={isBusy}
+                busy={savingModel}
+                savingEffort={savingEffort}
+                onSelect={onSelectModel}
+                onChangeReasoningEffort={onChangeReasoningEffort}
+              />
+              <div className="wb-composer__right">
+                {primaryActionButton}
+              </div>
+            </>
           ) : (
             <>
+              {attachButton}
               {webSearchButton}
               {mcpButton}
-              {attachButton}
+              <div className="wb-composer__right">
+                <ModelPicker
+                  providers={resources.providers}
+                  selectedProviderId={selectedProviderId}
+                  selectedModelId={selectedModelId}
+                  reasoningEffort={reasoningEffort}
+                  disabled={isBusy}
+                  busy={savingModel}
+                  savingEffort={savingEffort}
+                  onSelect={onSelectModel}
+                  onChangeReasoningEffort={onChangeReasoningEffort}
+                />
+                {contextRingControl}
+                {primaryActionButton}
+              </div>
             </>
           )}
-
-          <ModelPicker
-            providers={resources.providers}
-            selectedProviderId={selectedProviderId}
-            selectedModelId={selectedModelId}
-            reasoningEffort={reasoningEffort}
-            disabled={isBusy}
-            busy={savingModel}
-            savingEffort={savingEffort}
-            onSelect={onSelectModel}
-            onChangeReasoningEffort={onChangeReasoningEffort}
-          />
-
-          <div className="wb-composer__right">
-            {!compact && contextRingControl}
-            {primaryActionButton}
-          </div>
         </div>
 
         {compact && (

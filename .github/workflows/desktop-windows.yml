@@ -1,148 +1,189 @@
-name: Build Windows Desktop Release
+name: Release Windows desktop and container
 
 on:
+  push:
+    tags: ['v[0-9]*']
+  # Manual runs only build downloadable Windows artifacts.
   workflow_dispatch:
-    inputs:
-      version:
-        description: Optional release version (defaults to backend/mygo.json version)
-        required: false
-        default: ""
-        type: string
-      publish_release:
-        description: Create or update GitHub Release desktop-v<version>
-        required: false
-        default: true
-        type: boolean
-      draft:
-        description: Mark GitHub Release as draft
-        required: false
-        default: false
-        type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-windows-amd64:
+  desktop:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ci-run: ${{ steps.meta.outputs.ci-run }}
+      image: ${{ steps.meta.outputs.image }}
+      stable: ${{ steps.meta.outputs.stable }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: "24"
+          persist-credentials: false
+      - name: Match tag to desktop version and successful default branch CI
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          version=$(jq -er .version backend/mygo.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.-]*$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 0; fi
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version from backend/mygo.json"
+            exit 1
+          fi
+
+          run=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch="$DEFAULT_BRANCH" -f event=push -f head_sha="$GITHUB_SHA" \
+            -f status=success -f per_page=1 --jq '.workflow_runs[0].id // empty')
+          if [[ -z "$run" ]]; then
+            echo "::error::No successful $DEFAULT_BRANCH CI for $GITHUB_SHA. Finish CI before releasing."
+            exit 1
+          fi
+          echo "ci-run=$run" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: github.event_name == 'push'
+        with:
+          name: web-dist
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.meta.outputs.ci-run }}
+          path: frontend/dist
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - name: Build web assets for manual packaging
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npm run build
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-
+          cache-dependency-path: |
+            backend/go.sum
+            backend/go.mod
       - name: Install NSIS and zip
         run: |
           sudo apt-get update
-          sudo apt-get install -y nsis zip
-
-      - name: Frontend checks and build
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run typecheck
-          npm test
-          npm run build
-
-      - name: Backend tests
-        working-directory: backend
-        run: go test -race ./...
-
-      - name: Resolve and apply desktop version
-        id: meta
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          VERSION="$(node -e '
-            const fs = require("fs");
-            const path = "backend/mygo.json";
-            const cfg = JSON.parse(fs.readFileSync(path, "utf8"));
-            const override = (process.env.INPUT_VERSION || "").trim().replace(/^desktop-v/i, "").replace(/^v/i, "");
-            if (override) {
-              if (!/^[0-9A-Za-z._-]+$/.test(override)) {
-                console.error("Invalid version:", override);
-                process.exit(1);
-              }
-              cfg.version = override;
-              fs.writeFileSync(path, JSON.stringify(cfg, null, 2) + "\n");
-            }
-            if (!cfg.version || !String(cfg.version).trim()) {
-              console.error("Missing version in backend/mygo.json");
-              process.exit(1);
-            }
-            process.stdout.write(String(cfg.version).trim());
-          ')"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-
-      - name: Build Windows amd64 executable and NSIS installer
+          sudo apt-get install -y --no-install-recommends nsis zip
+      - name: Build installer with the MyGo CLI pinned in go.mod
         working-directory: backend
         run: |
-          go run github.com/egoist/mygo/cmd/mygo@v0.7.4 build -platform windows/amd64 -skip-build-command
-
-      - name: Package portable archive and SHA256SUMS
+          test -s ../frontend/dist/index.html
+          go tool mygo build -platform windows/amd64 -skip-build-command
+      - name: Package portable app and checksums
+        working-directory: build/desktop/windows-amd64
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          OUT_DIR="build/desktop/windows-amd64"
-          SETUP_FILE="${OUT_DIR}/llmstudio-setup-${VERSION}-amd64.exe"
-          PORTABLE_ZIP="llmstudio-portable-${VERSION}-windows-amd64.zip"
-
-          test -f "${OUT_DIR}/LLMStudio.exe"
-          test -f "${SETUP_FILE}"
-
-          STAGE_DIR="$(mktemp -d)"
-          trap 'rm -rf "$STAGE_DIR"' EXIT
-          cp "${OUT_DIR}/LLMStudio.exe" "${STAGE_DIR}/LLMStudio.exe"
-          : > "${STAGE_DIR}/.portable"
-          (cd "${STAGE_DIR}" && zip -9 "${GITHUB_WORKSPACE}/${OUT_DIR}/${PORTABLE_ZIP}" LLMStudio.exe .portable)
-
-          (
-            cd "${OUT_DIR}"
-            sha256sum "llmstudio-setup-${VERSION}-amd64.exe" "${PORTABLE_ZIP}" > SHA256SUMS.txt
-          )
-
-      - name: Upload desktop artifacts
-        uses: actions/upload-artifact@v4
+          setup="llmstudio-setup-$VERSION-amd64.exe"
+          portable="llmstudio-portable-$VERSION-windows-amd64.zip"
+          test -s "$setup"
+          test -s LLMStudio.exe
+          touch .portable
+          zip "$portable" LLMStudio.exe .portable
+          sha256sum "$setup" "$portable" > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
         with:
-          name: llmstudio-desktop-windows-amd64-${{ steps.meta.outputs.version }}
+          name: windows-amd64
           if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
           path: |
-            build/desktop/windows-amd64/llmstudio-setup-${{ steps.meta.outputs.version }}-amd64.exe
-            build/desktop/windows-amd64/llmstudio-portable-${{ steps.meta.outputs.version }}-windows-amd64.zip
+            build/desktop/windows-amd64/llmstudio-setup-*-amd64.exe
+            build/desktop/windows-amd64/llmstudio-portable-*-windows-amd64.zip
             build/desktop/windows-amd64/SHA256SUMS.txt
 
-      - name: Publish GitHub Release
-        if: ${{ inputs.publish_release }}
+  container:
+    if: github.event_name == 'push'
+    needs: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.desktop.outputs.ci-run }}
+          path: frontend/dist
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-args: VERSION=${{ github.ref_name }}
+          build-contexts: web-dist=./frontend/dist
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ needs.desktop.outputs.image }}:${{ github.ref_name }}
+            ${{ needs.desktop.outputs.stable == 'true' && format('{0}:latest', needs.desktop.outputs.image) || '' }}
+          labels: |
+            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    needs: [desktop, container]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-amd64
+      - name: Verify and publish release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          DRAFT: ${{ inputs.draft }}
+          GH_REPO: ${{ github.repository }}
+          STABLE: ${{ needs.desktop.outputs.stable }}
+          IMAGE: ${{ needs.desktop.outputs.image }}
         run: |
-          TAG="desktop-v${VERSION}"
-          OUT_DIR="build/desktop/windows-amd64"
-          ASSETS=(
-            "${OUT_DIR}/llmstudio-setup-${VERSION}-amd64.exe"
-            "${OUT_DIR}/llmstudio-portable-${VERSION}-windows-amd64.zip"
-            "${OUT_DIR}/SHA256SUMS.txt"
-          )
-
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+          sha256sum -c SHA256SUMS.txt
+          assets=(llmstudio-setup-*.exe llmstudio-portable-*.zip SHA256SUMS.txt)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
           else
-            CREATE_FLAGS=(--title "LLMStudio Desktop v${VERSION}" --notes "Windows 11 x64 installer and portable release.")
-            if [ "${DRAFT}" = "true" ]; then
-              CREATE_FLAGS+=(--draft)
-            fi
-            gh release create "${TAG}" "${ASSETS[@]}" "${CREATE_FLAGS[@]}"
+            flags=(--verify-tag --title "LLMStudio $GITHUB_REF_NAME" --generate-notes)
+            if [[ "$STABLE" != true ]]; then flags+=(--prerelease --latest=false); fi
+            notes=$(cat <<EOF
+          - Windows 11 x64 可运行安装程序，或完整解压便携包后启动 LLMStudio.exe（保留 .portable 文件）。
+          - 安装包与便携包的 SHA-256 校验值见 SHA256SUMS.txt。
+          - Linux amd64 / arm64 镜像为 $IMAGE:$GITHUB_REF_NAME。使用 [Compose 配置](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/compose.yaml) 时设置 LLMSTUDIO_IMAGE_TAG=$GITHUB_REF_NAME、LLMSTUDIO_ACCESS_TOKEN 与 LLMSTUDIO_AGENT_WORKSPACE。
+          EOF
+            )
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" "${flags[@]}" --notes "$notes"
           fi
