@@ -1061,6 +1061,52 @@ a {
   gap: var(--ui-space-4);
 }
 
+.gate-server {
+  display: grid;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.gate-server__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  padding-inline: var(--ui-space-3);
+  min-height: var(--ui-space-8);
+  border-radius: var(--ui-radius-ctrl);
+  background: var(--ui-surface-subtle);
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-text-secondary);
+  transition: background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.gate-server__toggle > span {
+  flex: 1;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .gate-server__toggle:hover { background: var(--ui-surface-interactive-hover); }
+}
+
+.gate-server__toggle:active { background: var(--ui-surface-interactive-active); }
+
+.gate-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding-top: var(--ui-space-1);
+}
+
+.gate-actions button[type="submit"] { flex: 1; }
+
+@media (any-pointer: coarse), (max-width: 599px) {
+  .gate-server__toggle { min-height: var(--ui-touch-min-target); }
+  .gate-card { padding: var(--ui-space-4); }
+}
+
 .gate-head {
   display: flex;
   align-items: center;

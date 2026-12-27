@@ -819,9 +819,7 @@ async function resolveBrowser(): Promise<{
   browser: Browser;
   isCdp: boolean;
 }> {
-  const cdpUrl =
-    process.env.CDP_ENDPOINT ||
-    (!process.env.CI ? 'http://127.0.0.1:9222' : '');
+  const cdpUrl = process.env.CDP_ENDPOINT;
 
   if (cdpUrl) {
     const versionUrl = `${cdpUrl.replace(/\/+$/, '')}/json/version`;
@@ -856,12 +854,14 @@ async function resolveBrowser(): Promise<{
     }
   }
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    args: ['--renderer-process-limit=3'],
+  });
   return { browser, isCdp: false };
 }
 
 interface WorkerShared {
-  binDir: string;
   binPath: string;
   upstream: MockUpstreamControl;
   browser: Browser;
@@ -889,35 +889,31 @@ export const test = base.extend<
   workerShared: [
     async ({}, use) => {
       if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
-        execFileSync('npm', ['run', 'build'], {
+        execFileSync(process.execPath, [path.join(FRONTEND_DIR, 'node_modules/vite/bin/vite.js'), 'build'], {
           cwd: FRONTEND_DIR,
           stdio: 'inherit',
         });
       }
 
       const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'llmstudio-e2e-bin-'));
-      const binPath = path.join(binDir, 'llmstudio-server');
-      execFileSync('go', ['build', '-o', binPath, './cmd/server'], {
-        cwd: BACKEND_DIR,
-        stdio: 'inherit',
-      });
-
-      const upstreamHandle = await startMockUpstream();
-      let browserHandle: { browser: Browser; isCdp: boolean } | null = null;
-
+      const binPath = path.join(binDir, process.platform === 'win32' ? 'llmstudio-server.exe' : 'llmstudio-server');
+      let upstreamHandle: Awaited<ReturnType<typeof startMockUpstream>> | undefined;
+      let browserHandle: Awaited<ReturnType<typeof resolveBrowser>> | undefined;
       try {
+        execFileSync('go', ['build', '-p=2', '-o', binPath, './cmd/server'], {
+          cwd: BACKEND_DIR,
+          stdio: 'inherit',
+        });
+        upstreamHandle = await startMockUpstream();
         browserHandle = await resolveBrowser();
         await use({
-          binDir,
           binPath,
           upstream: upstreamHandle.control,
           browser: browserHandle.browser,
         });
       } finally {
-        if (browserHandle) {
-          await browserHandle.browser.close().catch(() => {});
-        }
-        await upstreamHandle.close().catch(() => {});
+        await browserHandle?.browser.close().catch(() => {});
+        await upstreamHandle?.close().catch(() => {});
         fs.rmSync(binDir, { recursive: true, force: true });
       }
     },
@@ -936,6 +932,8 @@ export const test = base.extend<
     const proc: ChildProcess = spawn(workerShared.binPath, [], {
       env: {
         ...buildLoopbackCleanEnv(process.env),
+        GOMAXPROCS: '2',
+        GOMEMLIMIT: '256MiB',
         LLMSTUDIO_PORT: String(goPort),
         LLMSTUDIO_DB_PATH: dbPath,
         LLMSTUDIO_STATIC_DIR: DIST_DIR,
@@ -943,7 +941,7 @@ export const test = base.extend<
         LLMSTUDIO_ACCESS_TOKEN: E2E_TOKEN,
         LLMSTUDIO_DEV_MODE: 'false',
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'ignore', 'inherit'],
     });
 
     try {
@@ -961,8 +959,7 @@ export const test = base.extend<
 
       await use({ baseUrl, dbPath, workspaceDir: workspace });
     } finally {
-      if (!proc.killed) {
-        proc.kill('SIGTERM');
+      if (proc.exitCode === null && proc.signalCode === null) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(() => {
             proc.kill('SIGKILL');
@@ -972,6 +969,7 @@ export const test = base.extend<
             clearTimeout(timer);
             resolve();
           });
+          proc.kill('SIGTERM');
         });
       }
       fs.rmSync(dbDir, { recursive: true, force: true });

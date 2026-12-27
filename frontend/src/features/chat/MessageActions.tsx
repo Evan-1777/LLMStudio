@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useApp } from '../../app/AppProvider';
-import { ConfirmDialog, Icon, IconButton, Popover } from '../../components/ui';
+import { ConfirmDialog, Dropdown, DropdownItem, Icon, IconButton, Popover } from '../../components/ui';
 import type { Message } from '../../core/types';
 import { isLocalMessageId } from './chatReducer';
 
@@ -14,6 +14,7 @@ export function extractMessageCopyText(message: Message): string {
 
 export function MessageActions({
   message,
+  compact = false,
   disabled = false,
   onEdit,
   onRetry,
@@ -21,6 +22,7 @@ export function MessageActions({
   onBranch,
 }: {
   message: Message;
+  compact?: boolean;
   disabled?: boolean;
   onEdit?: (message: Message) => void;
   onRetry: (message: Message) => Promise<boolean> | void;
@@ -112,32 +114,55 @@ export function MessageActions({
             setConfirmKind('retry');
           }}
         />
-        {onEdit ? (
-          <IconButton
-            size="sm"
-            icon="edit"
-            label="修改消息"
-            disabled={disabled || isLocal}
-            onClick={() => onEdit(message)}
-          />
-        ) : null}
-        <IconButton
-          size="sm"
-          icon="trash"
-          label="删除消息"
-          tone="danger"
-          disabled={disabled || isLocal}
-          onClick={() => setConfirmKind('delete')}
-        />
-        {onBranch && message.role === 'assistant' ? (
-          <IconButton
-            size="sm"
-            icon="branch"
-            label="复制为新话题"
-            disabled={disabled || isLocal}
-            onClick={() => void onBranch(message)}
-          />
-        ) : null}
+        {compact ? (
+          <Dropdown
+            side="top"
+            trigger={<IconButton size="sm" icon="ellipsis" label="更多消息操作" />}
+          >
+            {onEdit && (
+              <DropdownItem disabled={disabled || isLocal} onSelect={() => onEdit(message)}>
+                <Icon name="edit" />修改消息
+              </DropdownItem>
+            )}
+            {onBranch && message.role === 'assistant' && (
+              <DropdownItem disabled={disabled || isLocal} onSelect={() => void onBranch(message)}>
+                <Icon name="branch" />复制为新话题
+              </DropdownItem>
+            )}
+            <DropdownItem danger disabled={disabled || isLocal} onSelect={() => setConfirmKind('delete')}>
+              <Icon name="trash" />删除消息
+            </DropdownItem>
+          </Dropdown>
+        ) : (
+          <>
+            {onEdit ? (
+              <IconButton
+                size="sm"
+                icon="edit"
+                label="修改消息"
+                disabled={disabled || isLocal}
+                onClick={() => onEdit(message)}
+              />
+            ) : null}
+            <IconButton
+              size="sm"
+              icon="trash"
+              label="删除消息"
+              tone="danger"
+              disabled={disabled || isLocal}
+              onClick={() => setConfirmKind('delete')}
+            />
+            {onBranch && message.role === 'assistant' ? (
+              <IconButton
+                size="sm"
+                icon="branch"
+                label="复制为新话题"
+                disabled={disabled || isLocal}
+                onClick={() => void onBranch(message)}
+              />
+            ) : null}
+          </>
+        )}
         {usage ? (
           <Popover
             align="end"

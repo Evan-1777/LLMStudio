@@ -12,6 +12,7 @@ import {
 } from 'react-router-dom';
 import { useApp } from '../../app/AppProvider';
 import {
+  Avatar,
   ConfirmDialog,
   Icon,
   IconButton,
@@ -55,11 +56,13 @@ import {
   useCompactViewport,
   useComposerViewport,
 } from './useWorkbenchViewport';
+import { QuickSwitch } from './QuickSwitch';
 import './workbench.css';
 
 function WorkbenchInner() {
   const shellRef = useComposerViewport();
   const isCompact = useCompactViewport();
+  const [switching, setSwitching] = useState(false);
   const { conversationId } = useParams<{ conversationId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -328,6 +331,7 @@ function WorkbenchInner() {
   activeConvIdRef.current = currentConversation?.id ?? conversationId;
 
   const activeId = currentConversation?.id ?? conversationId;
+  const topicTitle = isTemporaryMode ? '临时会话' : currentConversation?.title || '新话题';
   const draftKey = JSON.stringify([connectionEpoch, activeScope, activeAssistant.id, isTemporaryMode]);
   const modeKey = JSON.stringify([draftKey, activeId]);
   const [graphViewKey, setGraphViewKey] = useState<string | null>(null);
@@ -698,10 +702,16 @@ function WorkbenchInner() {
 
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || e.isComposing) return;
       const hasOpenLayer = Boolean(
         document.querySelector('[role="dialog"], [role="menu"]'),
       );
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        if (hasOpenLayer || sidebarManageMode) return;
+        e.preventDefault();
+        setSwitching(true);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         if (hasOpenLayer) return;
         e.preventDefault();
@@ -926,6 +936,7 @@ function WorkbenchInner() {
     text: string;
     webSearch: boolean;
     searchEngineId?: string;
+    onTopicCreated: (id: string) => void;
     onOptimisticStart: () => void;
     onPrepareRollback: () => void;
     onAccepted: () => void;
@@ -991,6 +1002,7 @@ function WorkbenchInner() {
               temporaryConvIdRef.current = created.id;
               return created;
             }
+            opts.onTopicCreated(created.id);
             upsertLocalConversation(created, scopeAtSend);
             skipNextLoadIdRef.current = `${scopeAtSend ?? 'cloud'}:${created.id}`;
             navigate(buildChatUrl(created.id, { scope: scopeAtSend }), { replace: true });
@@ -1155,8 +1167,24 @@ function WorkbenchInner() {
           setEditingAssistant(a);
           setAssistantModalOpen(true);
         }}
+        onQuickSwitch={() => setSwitching(true)}
         onNavigateSettings={() => closeDrawers()}
       />
+
+      {switching && (
+        <QuickSwitch
+          assistants={assistants}
+          conversations={conversationBucket}
+          currentId={activeId}
+          onSelectAssistant={handleSelectAssistant}
+          onSelectTopic={id => {
+            closeDrawers();
+            handleSelectConversation(id);
+          }}
+          onNew={handleStartNewTopic}
+          onClose={() => setSwitching(false)}
+        />
+      )}
 
       <main className="wb-main">
         <header className="wb-toolbar">
@@ -1172,15 +1200,24 @@ function WorkbenchInner() {
             <button
               type="button"
               className="wb-assistant-pill"
+              aria-label="编辑当前助手"
               onClick={() => {
                 setEditingAssistant(activeAssistant);
                 setAssistantModalOpen(true);
               }}
               title={`编辑 ${activeAssistant.name}`}
             >
-              <span className="wb-assistant-pill__name">
-                {activeAssistant.name}
-              </span>
+              <Avatar kind="assistant" src={activeAssistant.avatarDataUrl} size={20} />
+            </button>
+            <button
+              type="button"
+              className="wb-topic-title"
+              aria-label={`快速切换，${topicTitle}`}
+              title={topicTitle}
+              onClick={() => setSwitching(true)}
+            >
+              <span className={isTemporaryMode ? 'wb-temp-badge' : undefined}>{topicTitle}</span>
+              <Icon name="chevronDown" size={14} />
             </button>
           </div>
 
@@ -1489,6 +1526,7 @@ function WorkbenchInner() {
           />}
           <div className="wb-chat-view" hidden={graphOpen}>
           <ChatCanvas
+            compact={isCompact}
             activeMessages={activeMessages}
             allMessages={sessionScope === reqScope ? chatState.messages : []}
             jumpTarget={jumpTarget}
@@ -1497,7 +1535,6 @@ function WorkbenchInner() {
             assistant={activeAssistant}
             providers={resources.providers}
             hasConversationId={Boolean(conversationId)}
-            isTemporary={isTemporaryMode}
             graphReady={graphReady && !graphBusy}
             onOpenGraphNode={graphConversation ? openGraphAtNode : undefined}
             onRemoveSideRef={graphConversation ? removeSideRefFromChat : undefined}
@@ -1510,6 +1547,11 @@ function WorkbenchInner() {
           />
 
           <Composer
+            key={connectionEpoch}
+            draftScope={activeScope}
+            topicId={conversationId}
+            assistantId={activeAssistant.id}
+            temporary={isTemporaryMode}
             compact={isCompact}
             selectedProviderId={selectedProviderId}
             selectedModelId={selectedModelId}

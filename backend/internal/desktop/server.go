@@ -23,7 +23,8 @@ import (
 	"llmstudio/backend/internal/service"
 )
 
-const defaultDesktopVersion = "1.5.0"
+// DevVersion identifies local builds without embedded MyGo metadata.
+const DevVersion = "dev"
 
 // ServerConfig supplies the dependencies required to construct the desktop loopback facade.
 type ServerConfig struct {
@@ -84,7 +85,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	token := hex.EncodeToString(rawToken)
 	if strings.TrimSpace(cfg.Version) == "" {
-		cfg.Version = defaultDesktopVersion
+		cfg.Version = DevVersion
 	}
 
 	localConvSvc := service.NewConversationService(cfg.Store.Conversations, cfg.Store.Messages).

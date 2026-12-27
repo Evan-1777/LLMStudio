@@ -216,7 +216,7 @@ describe('Workbench flows and attachments', () => {
     // Click c1 via default assistant first -> switch assistant to default
     await user.click(screen.getByRole('button', { name: '默认助手' }));
     await waitFor(() => {
-      expect(screen.getByText('第一个话题')).toBeInTheDocument();
+      expect(screen.getByText('第一个话题', { selector: '.wb-topic-row__title' })).toBeInTheDocument();
     });
 
     // Open params inspector and reset inherited values (sends params: null)
@@ -667,7 +667,7 @@ describe('Workbench flows and attachments', () => {
     await user.click(screen.getByRole('button', { name: '默认助手' }));
     await user.click(screen.getByRole('button', { name: '切换话题栏' }));
     await waitFor(() => {
-      expect(screen.getByText('第一个话题')).toBeInTheDocument();
+      expect(screen.getByText('第一个话题', { selector: '.wb-topic-row__title' })).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: '更多操作 第一个话题' }));
@@ -680,13 +680,13 @@ describe('Workbench flows and attachments', () => {
       expect(screen.getByText('重命名拒绝')).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: '取消' }));
-    expect(screen.getByText('第一个话题')).toBeInTheDocument();
+    expect(screen.getByText('第一个话题', { selector: '.wb-topic-row__title' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '更多操作 第一个话题' }));
     await user.click(screen.getByRole('menuitem', { name: '删除' }));
     await user.click(screen.getByRole('button', { name: '删除' }));
     await waitFor(() => {
-      expect(screen.getByText('第一个话题')).toBeInTheDocument();
+      expect(screen.getByText('第一个话题', { selector: '.wb-topic-row__title' })).toBeInTheDocument();
     });
   });
 
@@ -753,7 +753,7 @@ describe('Workbench flows and attachments', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('第一个话题')).toBeInTheDocument();
+      expect(screen.getByText('第一个话题', { selector: '.wb-topic-row__title' })).toBeInTheDocument();
     });
 
     const box = screen.getByLabelText('消息输入框');
@@ -924,7 +924,7 @@ describe('Workbench flows and attachments', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Topic C')).toBeInTheDocument();
+      expect(screen.getByText('Topic C', { selector: '.wb-topic-row__title' })).toBeInTheDocument();
     });
 
     // Open topic drawer (jsdom default width 1024 < 1200) and enter cA.
@@ -1177,7 +1177,7 @@ describe('Workbench flows and attachments', () => {
       </AppProvider>,
     );
 
-    await waitFor(() => expect(screen.getByText('Alpha Plan')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Alpha Plan', { selector: '.wb-topic-row__title' })).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: '切换话题栏' }));
 
     // Create group 'Work'
@@ -1954,7 +1954,7 @@ describe('Workbench flows and attachments', () => {
         </AppProvider>,
       );
 
-      await waitFor(() => expect(screen.getByText('本地研究笔记')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText('本地研究笔记', { selector: '.wb-topic-row__title' })).toBeInTheDocument());
       await user.click(screen.getByRole('button', { name: '切换话题栏' }));
       expect(screen.getByRole('radio', { name: '本地话题' })).toBeChecked();
       expect(screen.queryByText('云端架构讨论')).toBeNull();
@@ -1974,7 +1974,7 @@ describe('Workbench flows and attachments', () => {
       expect(prepareLocalCalled).toBe(false);
 
       // Single upload triggers 409 conflict dialog -> confirm retries with force=true.
-      const locRow = screen.getByText('本地研究笔记').closest('.wb-topic-row') as HTMLElement;
+      const locRow = screen.getByText('本地研究笔记', { selector: '.wb-topic-row__title' }).closest('.wb-topic-row') as HTMLElement;
       await user.click(within(locRow).getByRole('button', { name: '上传至云端' }));
       const conflictDlg = await screen.findByRole('dialog', { name: '覆盖云端话题？' });
       expect(conflictDlg).toHaveTextContent(/分组不跨端迁移/);
@@ -3186,7 +3186,7 @@ describe('Workbench flows and attachments', () => {
       </AppProvider>,
     );
 
-    await waitFor(() => expect(screen.getByText('Ungrouped Source')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Ungrouped Source', { selector: '.wb-topic-row__title' })).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: '切换话题栏' }));
 
     const collapsedToggle = screen.getByRole('button', { name: /^Collapsed Group/ });

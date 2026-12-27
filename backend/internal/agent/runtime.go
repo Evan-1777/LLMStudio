@@ -149,8 +149,8 @@ func (a *Runtime) directory(path string, override bool) Directory {
 
 func (a *Runtime) definitions() []plugin.ChatTool {
 	tools := slices.Clone(fileTools)
-	if commandPath() != "" {
-		tools = append(tools, commandTool())
+	if shell := commandPath(); shell != "" {
+		tools = append(tools, commandTool(shell))
 	}
 	tools = append(tools, skillTool())
 	if a != nil && a.gateway && a.scheduler != nil {

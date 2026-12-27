@@ -362,7 +362,7 @@ describe('AppProvider, ConnectionGate, and Routing', () => {
     });
   });
 
-  it('redirects unknown settings section to providers and preserves deep links', () => {
+  it('redirects unknown settings section to providers and preserves deep links', async () => {
     render(
       <AppProvider skipInitialBootstrap>
         <MemoryRouter initialEntries={['/settings/nonexistent']}>
@@ -371,7 +371,7 @@ describe('AppProvider, ConnectionGate, and Routing', () => {
       </AppProvider>,
     );
     expect(
-      screen.getByRole('heading', { name: '模型服务' }),
+      await screen.findByRole('heading', { name: '模型服务' }),
     ).toBeInTheDocument();
 
     render(
@@ -710,7 +710,7 @@ describe('AppProvider, ConnectionGate, and Routing', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('保持选中话题')).toBeInTheDocument();
+      expect(screen.getByText('保持选中话题', { selector: '.wb-topic-row__title' })).toBeInTheDocument();
     });
 
     // Enter Settings -> switch to Plugins -> modify endpoint -> navigate triggers dirty confirmation.

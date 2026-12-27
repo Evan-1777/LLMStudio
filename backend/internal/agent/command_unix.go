@@ -9,7 +9,7 @@ import (
 	"syscall"
 )
 
-const shellSyntax = "Bash syntax"
+func shellSyntax(string) string { return "Bash syntax" }
 
 func commandPath() string { path, _ := exec.LookPath("bash"); return path }
 

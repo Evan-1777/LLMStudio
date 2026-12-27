@@ -2,7 +2,8 @@ package httpapi
 
 import "net/http"
 
-const appVersion = "0.1.0"
+// Release builds set appVersion from the verified Git tag via -ldflags.
+var appVersion = "dev"
 
 // HandleHealthz responds with service liveness and version metadata.
 func HandleHealthz(w http.ResponseWriter, r *http.Request) {

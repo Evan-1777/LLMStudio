@@ -220,7 +220,9 @@ export function ModelPicker({
           }
         >
           <span className="wb-model-btn__name">{modelLabel}</span>
-          <span className="wb-model-btn__effort">{activeEffortLabel}</span>
+          {displayedEffort !== 'none' && (
+            <span className="wb-model-btn__effort">{activeEffortLabel}</span>
+          )}
           <Icon
             name="chevronDown"
             size={12}

@@ -1,0 +1,106 @@
+.wb-switcher {
+  width: min(560px, calc(100vw - 2 * var(--ui-space-4)));
+}
+
+.wb-switcher__search {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-3) var(--ui-space-5);
+  color: var(--ui-text-secondary);
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.wb-switcher [cmdk-input] {
+  background: transparent;
+  padding: 0;
+  font-size: var(--ui-font-size-lg);
+  color: var(--ui-text-primary);
+  border: none;
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+
+.wb-switcher__search:focus-within {
+  border-color: var(--ui-border-focus);
+}
+
+.wb-switcher [cmdk-list] {
+  padding: var(--ui-space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: var(--ui-space-2);
+  max-height: min(52dvh, 420px);
+}
+
+.wb-switcher [cmdk-group-heading],
+.wb-switcher [cmdk-empty] {
+  padding: var(--ui-space-3);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-xs);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.wb-switcher [cmdk-empty] {
+  text-align: center;
+  padding-block: var(--ui-space-8);
+}
+
+.wb-switcher [cmdk-item] {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-ctrl);
+  min-height: var(--ui-space-10);
+  font-size: var(--ui-font-size-md);
+  cursor: pointer;
+}
+
+.wb-switcher [cmdk-item] > span:not(.ui-avatar),
+.wb-switcher [cmdk-item] small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.wb-switcher [cmdk-item] > span:not(.ui-avatar) { flex: 1; }
+
+.wb-switcher [cmdk-item] small {
+  max-width: 32%;
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-muted);
+}
+
+.wb-switcher [cmdk-item] svg {
+  flex: none;
+  color: var(--ui-text-secondary);
+}
+
+.wb-switcher [cmdk-item][data-selected='true'] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.wb-switcher [cmdk-item]:active {
+  background: var(--ui-surface-interactive-active);
+}
+
+@media (any-pointer: coarse), (max-width: 599px) {
+  .wb-switcher [cmdk-item],
+  .wb-switcher [cmdk-input] { min-height: var(--ui-touch-min-target); }
+
+  .wb-switcher__search { padding-block: var(--ui-space-1); }
+}
+
+@media (max-width: 599px) {
+  .ui-dialog-content.wb-switcher {
+    top: max(var(--ui-space-4), var(--ui-safe-area-top));
+    transform: translateX(-50%);
+    animation: none;
+  }
+
+  .wb-switcher [cmdk-list] { max-height: min(40dvh, 360px); }
+}
