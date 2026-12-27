@@ -37,9 +37,39 @@ test.describe('Chat Lifecycle, Abort, Retry, Branch, and Delete', () => {
     await page.getByRole('option', { name: /Mock Chat/ }).click();
 
     await page.getByRole('button', { name: '选择模型' }).click();
+    const modelPopover = page.getByRole('dialog', { name: '模型与思考档位' });
+    await expect(modelPopover).toBeVisible();
+    await modelPopover.evaluate(async (el) => {
+      await Promise.allSettled(el.getAnimations().map((anim) => anim.finished));
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+    });
+    const initialPopoverBox = await modelPopover.boundingBox();
+    expect(initialPopoverBox).not.toBeNull();
     const slider = page.getByRole('slider', { name: 'Reasoning' });
-    await slider.fill('3');
-    await expect(slider).toHaveAttribute('aria-valuetext', 'High');
+    for (const [value, label] of [
+      ['4', 'Extra High'],
+      ['3', 'High'],
+    ] as const) {
+      await slider.fill(value);
+      await expect(slider).toHaveAttribute('aria-valuetext', label);
+      await modelPopover.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      const box = await modelPopover.boundingBox();
+      expect(box).not.toBeNull();
+      const maxDrift = Math.max(
+        Math.abs(box!.x - initialPopoverBox!.x),
+        Math.abs(box!.y - initialPopoverBox!.y),
+        Math.abs(box!.width - initialPopoverBox!.width),
+        Math.abs(box!.height - initialPopoverBox!.height),
+      );
+      expect(maxDrift).toBeLessThanOrEqual(1);
+    }
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: '选择模型' })).toHaveText(/High/);
     await page.getByRole('button', { name: '开启联网搜索' }).click();
