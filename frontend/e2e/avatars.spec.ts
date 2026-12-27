@@ -64,15 +64,15 @@ test.describe('User and assistant avatars', () => {
     await dialog.getByRole('button', { name: '保存' }).click();
     await expect(dialog).toBeHidden();
 
-    // Bubble layout: user and assistant avatars share the 32 px frame.
+    // Bubble layout: user and assistant avatars share the 24 px frame.
     const bubbleUser = page.locator('.wb-user-row .ui-avatar').first();
     const bubbleAssistant = page.locator('.wb-asst-head .ui-avatar').first();
     await expect(bubbleUser.locator('img')).toBeVisible();
     await expect(bubbleAssistant.locator('img')).toBeVisible();
     for (const avatar of [bubbleUser, bubbleAssistant]) {
       const box = await avatar.boundingBox();
-      expect(box ? Math.round(box.width) : 0).toBe(32);
-      expect(box ? Math.round(box.height) : 0).toBe(32);
+      expect(box ? Math.round(box.width) : 0).toBe(24);
+      expect(box ? Math.round(box.height) : 0).toBe(24);
     }
     const bubbleRadii = await page.evaluate(() => {
       const user = document.querySelector('.wb-user-row .ui-avatar');
@@ -93,7 +93,7 @@ test.describe('User and assistant avatars', () => {
         return Math.round(rect.width);
       }),
     );
-    expect(feedBoxes).toEqual([32, 32]);
+    expect(feedBoxes).toEqual([24, 24]);
 
     // A different browser context reads both avatars back from the gateway.
     const otherContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });

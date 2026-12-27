@@ -171,7 +171,7 @@ function AssistantMetaHeader({
 
   return (
     <div className={headClassName}>
-      <Avatar kind="assistant" src={assistant.avatarDataUrl} size={headClassName === 'wb-feed-head' ? 24 : 22} />
+      <Avatar kind="assistant" src={assistant.avatarDataUrl} size={24} />
       <div className="wb-feed-meta">
         <span className={nameClassName}>{assistant.name}</span>
         {sourceMeta || timestamp ? (
