@@ -83,9 +83,9 @@ Get-Content '标记.txt' -Encoding UTF8
 				limit := 5 * time.Second
 				limitSeconds := 5
 				if version == "5.1" {
-					// Windows PowerShell 5.1 cold-starts slowly on CI runners.
-					limit = 20 * time.Second
-					limitSeconds = 20
+					// Windows PowerShell 5.1 cold-starts can exceed 20s on CI runners; match cancel deadline.
+					limit = 45 * time.Second
+					limitSeconds = 45
 				}
 				out, err := executeCommandWithDuration(t.Context(), root, "[Console]::Out.WriteLine('就绪'); [Console]::Out.Flush(); Start-Sleep -Seconds 60", limit, limitSeconds, false)
 				if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(out, "就绪") {
